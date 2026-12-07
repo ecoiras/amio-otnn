@@ -1,5 +1,7 @@
 # Adaptive Moment Integral Optimization (AMIO)
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24930640.svg)](https://doi.org/10.5281/zenodo.24930640)
+
 Code, raw experimental logs, figures, and manuscript source for:
 
 > **Adaptive Moment Integral Optimization: An Excess-Mass Framework for Global Optimization over Trained and Quantized Neural Surrogates**
@@ -180,7 +182,18 @@ Compile with pdfLaTeX + BibTeX:
       title   = {Adaptive Moment Integral Optimization: An Excess-Mass Framework
                  for Global Optimization over Trained and Quantized Neural Surrogates},
       year    = {2026},
-      note    = {Preprint. Code available at https://github.com/ecoiras/amio-otnn}
+      note    = {Preprint. Code available at https://doi.org/10.5281/zenodo.24930640}
+    }
+
+To cite the code and logs themselves (all versions; Zenodo also gives each release its own DOI):
+
+    @software{Coiras2026AMIOcode,
+      author    = {Coiras, Enrique},
+      title     = {{AMIO}: code, logs and manuscript source},
+      year      = {2026},
+      publisher = {Zenodo},
+      doi       = {10.5281/zenodo.24930640},
+      url       = {https://doi.org/10.5281/zenodo.24930640}
     }
 
 ---
