@@ -1,0 +1,23 @@
+{
+  "title": "AMIO: code, logs and manuscript source for \"Adaptive Moment Integral Optimization: An Excess-Mass Framework for Global Optimization over Trained and Quantized Neural Surrogates\"",
+  "upload_type": "software",
+  "description": "<p>Python/PyTorch code, raw JSON experiment logs, figure scripts and LaTeX source for the paper <em>Adaptive Moment Integral Optimization: An Excess-Mass Framework for Global Optimization over Trained and Quantized Neural Surrogates</em> (submitted to the Journal of Global Optimization). All results were produced in one run of <code>run_all_experiments.bat</code> on an NVIDIA RTX A2000.</p>",
+  "creators": [
+    {
+      "name": "Coiras, Enrique",
+      "affiliation": "European Union Satellite Centre",
+			"orcid": "0000-0003-4506-8300"
+    }
+  ],
+  "license": "MIT",
+  "access_right": "open",
+  "keywords": [
+    "Global optimization",
+    "Integral global optimization",
+    "Neural network surrogates",
+    "Optimization over trained neural networks",
+    "Quantized neural networks",
+    "Cross-entropy method",
+    "Consensus-based optimization"
+  ]
+}
