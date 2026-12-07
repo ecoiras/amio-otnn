@@ -573,7 +573,7 @@ The last row of Tables~\ref{tab:surr_f32}--\ref{tab:surr_q4} gives a reference t
 \label{sec:stress}
 % ==============================================================================
 
-We next conduct five targeted suites (10 seeds each on CUDA) to test activation generality, local smoothing, network depth, dimensional scaling, exact and trust-region MILP, offline MBO, active boundary constraints, and sparse or top-censored training data.
+We next conduct five targeted suites, Tests 1--5 (10 seeds each on CUDA), to test activation generality, local smoothing, network depth, dimensional scaling, exact and trust-region MILP, offline MBO, active boundary constraints, and sparse or top-censored training data.
 
 \subsection{Local Gaussian Smoothing vs.\ Global Moments Across ReLU, GELU, and Tanh}
 \label{sec:test1}
@@ -624,8 +624,8 @@ We next scale both depth and dimension (10 seeds): (i) 6- and 8-layer residual R
 Method & $f_{\mathrm{true}}$ & Bnd & ms & $f_{\mathrm{true}}$ & Bnd & ms & Rank \\
 \midrule
 \textbf{AMIO-Diag ($O(d)$)} & \textbf{0.992$\!\pm\!$0.002} & 0.0 & 56.1 & \textbf{0.970$\!\pm\!$0.001} & 0.0 & \textbf{53.3} & \textbf{1.00} \\
-AMIO-Reflect (full) & 0.972$\!\pm\!$0.031 & 0.0 & 118.7 & 0.968$\!\pm\!$0.001 & 0.0 & 127.0 & 3.50 \\
 CBO (aniso) & 0.987$\!\pm\!$0.011 & 0.0 & \textbf{51.5} & 0.955$\!\pm\!$0.003 & 0.0 & 65.8 & 3.00 \\
+AMIO-Reflect (full) & 0.972$\!\pm\!$0.031 & 0.0 & 118.7 & 0.968$\!\pm\!$0.001 & 0.0 & 127.0 & 3.50 \\
 AMIO-Reject (orig) & 0.772$\!\pm\!$0.075 & 0.8 & 264.4 & 0.968$\!\pm\!$0.001 & 0.0 & 136.5 & 4.00 \\
 CE (Reflect) & 0.983$\!\pm\!$0.003 & 0.0 & 109.8 & 0.844$\!\pm\!$0.003 & 7.0 & 182.2 & 4.00 \\
 AMIO-Robust & 0.947$\!\pm\!$0.005 & 0.0 & 209.1 & 0.827$\!\pm\!$0.001 & 0.0 & 247.9 & 5.50 \\
@@ -731,35 +731,13 @@ Tables~\ref{tab:test3_milp} and \ref{tab:test3_offline} and Figure~\ref{fig:scal
 \label{fig:scaling_milp}
 \end{figure}
 
-\subsection{Targeted Controls: Active Boundaries, Matched Budgets, In-Bounds Smoothing, Trust-Region MILP, and Offline Baselines}
+\subsection{Targeted Controls (Test 4): Active Boundaries, Matched Budgets, In-Bounds Smoothing, Trust-Region MILP, and Offline Baselines}
 \label{sec:controls}
 
-To isolate potential confounds in our experimental setup, we run three additional 10-seed controls (A--C) and one surrogate-fidelity diagnostic (D):
+To isolate potential confounds in our experimental setup, Test 4 runs three additional 10-seed controls (A--C) and one surrogate-fidelity diagnostic (D):
 
 \begin{table}[t]
-\caption{Control B1: Suite A at matched budgets (about $61\text{k}$ evaluations for population solvers, a $60\text{k}$ cap for CMA-ES; 10 seeds): global successes per benchmark (thresholds as in Table~\ref{tab:suite_a}) and evaluations used per run. AMIO is $p=1$; CE is top-10\%. \emph{reflect}: the implementations of Section~\ref{sec:stress} (out-of-bounds draws mirror-reflected); \emph{T2 code}: the implementations of Table~\ref{tab:suite_a} (out-of-bounds draws rejected and not evaluated).}
-\label{tab:control_b}
-\scriptsize
-\setlength{\tabcolsep}{2.4pt}
-\begin{tabular}{@{}lccccccc@{}}
-\toprule
-Method & BiFunnel & TwinPk & Heat24 & Rastr. & Ackley & Rosenb. & Evals \\
-\midrule
-AMIO, reflect & 5/10 & 0/10 & 2/10 & 1/10 & 0/10 & 0/10 & 61.4--61.5k \\
-AMIO Split, reflect & 5/10 & 10/10 & 10/10 & 0/10 & 0/10 & 0/10 & 61.4--61.5k \\
-AMIO, T2 code & 2/10 & 0/10 & 0/10 & 2/10 & 0/10 & 0/10 & 37.1--60.8k \\
-AMIO Split, T2 code & 2/10 & 10/10 & 10/10 & 0/10 & 0/10 & 0/10 & 57.3--61.0k \\
-CE, reflect & 0/10 & 6/10 & 9/10 & 1/10 & 10/10 & 0/10 & 61.5k \\
-CE, T2 code & 0/10 & 3/10 & 10/10 & 1/10 & 10/10 & 0/10 & 47.1--61.3k \\
-CBO & 10/10 & 10/10 & 10/10 & 0/10 & 10/10 & 0/10 & 61.5k \\
-CMA-ES, 6 starts & 3/10 & 10/10 & 10/10 & 0/10 & 10/10 & 10/10 & 8.0--51.5k \\
-IPOP-CMA-ES & 1/10 & 10/10 & 10/10 & 2/10 & 10/10 & 10/10 & 59.5--60.0k \\
-\botrule
-\end{tabular}
-\end{table}
-
-\begin{table}[t]
-\caption{Control A: active boundary-optimum benchmarks (10 seeds; mean $\pm$ std; parentheses show mean boundary hits \texttt{Bnd}).}
+\caption{Test 4, Control A: active boundary-optimum benchmarks (10 seeds; mean $\pm$ std; parentheses show mean boundary hits \texttt{Bnd}).}
 \label{tab:control_a}
 \scriptsize
 \setlength{\tabcolsep}{4pt}
@@ -791,7 +769,29 @@ Adam (64-st) & \textbf{1.1672$\pm$.0000} (4.0) & 1.1431$\pm$.0001 (8.0) \\
 \end{table}
 
 \begin{table}[t]
-\caption{Controls C1 and C2 (10 seeds; mean $\pm$ std for GPU solvers; parentheses show mean boundary hits \texttt{Bnd}). (a) Trust-region exact MILP vs.\ unconstrained GPU solvers on $2\times 32$ ReLU surrogates trained separately from those of Table~\ref{tab:test3_milp}. (b) Offline baselines on separately trained offline surrogates (cf.\ Table~\ref{tab:test3_offline}). \emph{Best training point}: best true value among the training designs (no optimizer).}
+\caption{Test 4, Control B1: Suite A at matched budgets (about $61\text{k}$ evaluations for population solvers, a $60\text{k}$ cap for CMA-ES; 10 seeds): global successes per benchmark (thresholds as in Table~\ref{tab:suite_a}) and evaluations used per run. AMIO is $p=1$; CE is top-10\%. \emph{reflect}: the implementations of Section~\ref{sec:stress} (out-of-bounds draws mirror-reflected); \emph{T2 code}: the implementations of Table~\ref{tab:suite_a} (out-of-bounds draws rejected and not evaluated).}
+\label{tab:control_b}
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Method & BiFunnel & TwinPk & Heat24 & Rastr. & Ackley & Rosenb. & Evals \\
+\midrule
+AMIO, reflect & 5/10 & 0/10 & 2/10 & 1/10 & 0/10 & 0/10 & 61.4--61.5k \\
+AMIO Split, reflect & 5/10 & 10/10 & 10/10 & 0/10 & 0/10 & 0/10 & 61.4--61.5k \\
+AMIO, T2 code & 2/10 & 0/10 & 0/10 & 2/10 & 0/10 & 0/10 & 37.1--60.8k \\
+AMIO Split, T2 code & 2/10 & 10/10 & 10/10 & 0/10 & 0/10 & 0/10 & 57.3--61.0k \\
+CE, reflect & 0/10 & 6/10 & 9/10 & 1/10 & 10/10 & 0/10 & 61.5k \\
+CE, T2 code & 0/10 & 3/10 & 10/10 & 1/10 & 10/10 & 0/10 & 47.1--61.3k \\
+CBO & 10/10 & 10/10 & 10/10 & 0/10 & 10/10 & 0/10 & 61.5k \\
+CMA-ES, 6 starts & 3/10 & 10/10 & 10/10 & 0/10 & 10/10 & 10/10 & 8.0--51.5k \\
+IPOP-CMA-ES & 1/10 & 10/10 & 10/10 & 2/10 & 10/10 & 10/10 & 59.5--60.0k \\
+\botrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Test 4, Controls C1 and C2 (10 seeds; mean $\pm$ std for GPU solvers; parentheses show mean boundary hits \texttt{Bnd}). (a) Trust-region exact MILP vs.\ unconstrained GPU solvers on $2\times 32$ ReLU surrogates trained separately from those of Table~\ref{tab:test3_milp}. (b) Offline baselines on separately trained offline surrogates (cf.\ Table~\ref{tab:test3_offline}). \emph{Best training point}: best true value among the training designs (no optimizer).}
 \label{tab:control_c}
 \scriptsize
 \setlength{\tabcolsep}{1.5pt}
@@ -837,7 +837,7 @@ Best training point & 0.157 & 0.645 & 0.806 & -- \\
 On the dense Sobol training sets used so far, several surrogates are hard to improve on: the best design already in the training set matches or beats every optimizer on \emph{HeatSources-8D}, \emph{RobotArm-10D}, and the $2\times 32$ MILP surrogates (Tables~\ref{tab:surr_f32}--\ref{tab:test3_milp}). Test 5 asks whether the optimizers add value when the data are smaller and their best designs are missing. For \emph{Hartmann-6D}, \emph{RobotArm-10D}, and \emph{AntennaArray-12D}, we draw $\lceil n/(1-c) \rceil$ Sobol points, label them with the Suite B noise model, remove the top fraction $c$ by observed label (Design-Bench-style censoring \cite{Trabucco2022}), train the Suite B $128\times 3$ ReLU surrogate on the remaining $n$ points, and run the Suite B solvers with the Suite B settings (Table~\ref{tab:hyperparams}). The grid is $n \in \{300, 1000, 3000\}$ and $c \in \{0, 0.02, 0.10\}$, giving 27 cells, each with $3$ independently drawn training sets $\times$ $10$ optimizer seeds. The reference is the true value of the training design with the best observed label; a solver's \emph{gain} is its true value minus this reference.
 
 \begin{table}[t]
-\caption{Test 5 (sparse and top-censored training data; 27 cells, 3 training sets $\times$ 10 seeds each): Dem\v{s}ar task-level average ranks over all cells (Iman--Davenport $F_F = 17.67$, $p = 1.5\times 10^{-15}$, $\mathrm{CD}_{0.05} = 1.73$), over the 21 cells whose surrogates all reach validation $R^2 \ge 0.5$ ($F_F = 19.76$, $p = 6.1\times 10^{-16}$, $\mathrm{CD}_{0.05} = 1.97$), and per task; the number of cells in which the solver's mean beats the best training design; its median gain over that design in the 21 usable cells; and mean GPU runtime.}
+\caption{Test 5 (sparse and top-censored training data; 27 cells, 3 training sets $\times$ 10 seeds each): Dem\v{s}ar task-level average ranks over all cells (Iman--Davenport $F_F = 17.67$, $p = 1.5\times 10^{-15}$, $\mathrm{CD}_{0.05} = 1.73$), over the 21 cells whose surrogates all reach validation $R^2 \ge 0.5$ ($F_F = 19.76$, $p = 6.1\times 10^{-16}$, $\mathrm{CD}_{0.05} = 1.97$), and per task for the two tasks whose 9 cells are all usable (\emph{RobotArm-10D} enters the second group only through its 3 cells at $n=3000$); the number of cells in which the solver's mean beats the best training design; its median gain over that design in the 21 usable cells; and mean wall-clock runtime.}
 \label{tab:test5}
 \scriptsize
 \setlength{\tabcolsep}{3pt}
@@ -912,7 +912,7 @@ Empirically, our results support a nuanced, task-matched guide for practitioners
     \item \textbf{Funding:} The author declares that no funds, grants, or other support were received during the preparation of this manuscript.
     \item \textbf{Competing interests:} The author has no relevant financial or non-financial interests to disclose.
     \item \textbf{Ethics approval and consent to participate:} Not applicable.
-    \item \textbf{Data availability:} All raw experimental datasets (JSON logs for Suites A and B, Tests 1--3 and 5, and Controls A--D) and figure-generation assets are publicly available at \url{https://github.com/ecoiras/amio-otnn} and permanently archived on Zenodo at \url{https://doi.org/10.5281/zenodo.24930640}.
+    \item \textbf{Data availability:} All raw experimental datasets (JSON logs for Suites A and B and Tests 1--5, including Controls A--D) and figure-generation assets are publicly available at \url{https://github.com/ecoiras/amio-otnn} and permanently archived on Zenodo at \url{https://doi.org/10.5281/zenodo.24930640}.
     \item \textbf{Code availability:} Complete Python/PyTorch source code reproducing all benchmarks, statistical tests, and vector figures is publicly available under the MIT License in the same repository and Zenodo archive.
     \item \textbf{Author contribution:} Enrique Coiras conceived the study, developed the theoretical framework, implemented and ran all experiments, analyzed the results, and wrote the manuscript.
 \end{itemize}

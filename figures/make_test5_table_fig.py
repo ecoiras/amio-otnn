@@ -123,9 +123,9 @@ def figure(R, methods, cells, out):
             if i == len(TASKS) - 1:
                 ax.set_xlabel("training-set size $n$")
     h, l = axes[0, 0].get_legend_handles_labels()
-    fig.legend(h, l, loc="lower center", ncol=7, frameon=False, bbox_to_anchor=(0.5, 0.02), handlelength=2.2)
-    fig.subplots_adjust(hspace=0.16, wspace=0.08, bottom=0.11)
-    fig.savefig(out, pad_inches=0.08)
+    fig.legend(h, l, loc="lower center", ncol=4, frameon=False, bbox_to_anchor=(0.5, 0.0), handlelength=2.2)
+    fig.subplots_adjust(hspace=0.16, wspace=0.08, bottom=0.13)
+    fig.savefig(out, pad_inches=0.15)
     plt.close(fig)
 
 

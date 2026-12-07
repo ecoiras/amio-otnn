@@ -136,7 +136,7 @@ def generate_fig2_p_spectrum(results: Dict, out_path: str) -> None:
     )
 
     fig.subplots_adjust(wspace=0.25, bottom=0.27)
-    fig.savefig(out_path, bbox_inches="tight", pad_inches=0.08)
+    fig.savefig(out_path, bbox_inches="tight", pad_inches=0.15)
     plt.close(fig)
     print(f"[Updated Figure 2] -> {out_path}")
 
@@ -240,13 +240,13 @@ def generate_fig3_ood_frontier(results: Dict, out_path: str, task_ranks: Dict = 
         ax2.set_ylim(max(rk_vals) + 0.45, max(1.0, min(rk_vals) - 0.50))
     else:
         ax2.invert_yaxis()
-    ax2.set_xlabel("Mean GPU Runtime per Run (ms, log scale)")
+    ax2.set_xlabel("Mean Wall-Clock Runtime per Run (ms, log scale)")
     ax2.set_ylabel("Task-level Friedman rank (lower = better)")
     ax2.set_title("(b) Accuracy-Speed Pareto Frontier (All 8 Tasks)")
     ax2.grid(True, which="both", alpha=0.28)
 
     fig.subplots_adjust(wspace=0.26)
-    fig.savefig(out_path, bbox_inches="tight", pad_inches=0.08)
+    fig.savefig(out_path, bbox_inches="tight", pad_inches=0.15)
     plt.close(fig)
     print(f"[Updated Figure 3] -> {out_path}")
 

@@ -2,7 +2,7 @@
 """
 Generate Figure 4 for the JGO Manuscript:
   Panel (a): High-Dimensional Float32 Scaling (RobotArm-20D & AntennaArray-32D)
-             showing AMIO-Diag (#1, ~59 ms) vs. rejection collapse (AMIO-Reject),
+             showing AMIO-Diag (rank #1) vs. rejection collapse (AMIO-Reject),
              CBO, CE, CMA-ES, Adam, and Smoothed-Adam.
   Panel (b): Certified Exact Big-M MILP (HiGHS) vs. GPU Solvers on
              RobotArm-10D [2x32 ReLU], visually proving Goodhart boundary collapse
@@ -14,6 +14,9 @@ Inputs (auto-located in --outdir or current working directory):
 
 Output:
   - <outdir>/fig4_scaling_and_milp.pdf
+
+Every number printed in the figure (runtimes, wall counts, acceptance rate,
+MILP time and value) is computed from the two JSON logs.
 
 Usage:
   python generate_fig4_scaling_milp.py
@@ -108,22 +111,31 @@ def build_fig4(
         label=r"AntennaArray-32D ($d=32$, Float32)",
     )
 
-    # Subtle runtime/efficiency callouts for the two headline takeaways
+    # Callouts for the two headline takeaways, computed from the log
+    both = (t20, t32)
+    for t in both:  # AMIO-Diag is the best method by mean f_true on both tasks
+        assert max(t, key=lambda k: np.mean(t[k]["true"])) == "AMIO-Diag"
+    diag_ms = [float(np.mean(t["AMIO-Diag"]["ms"])) for t in both]
+    diag_bnd = max(float(np.mean(t["AMIO-Diag"]["bnd"])) for t in both)
+    reject_acc = float(np.mean(t20["AMIO-Reject"]["acc"]))
+    wall_methods = ("CMA-ES (4-st)", "Adam (64-st)", "Smoothed-Adam")
+    walls = [float(np.mean(t[k]["bnd"])) for t in both for k in wall_methods]
+    wall_s = max(float(np.mean(t[k]["ms"])) for t in both for k in wall_methods) / 1000.0
     ann_a1 = ax.annotate(
-        "59 ms\n(#1, 0 walls)",
+        f"{min(diag_ms):.0f}–{max(diag_ms):.0f} ms\n(#1, {diag_bnd:.0f} walls)",
         xy=(0.0, 1.005), xytext=(0.45, 1.095),
         ha="center", va="bottom", fontsize=7.8, fontweight="bold", color="#005282",
         arrowprops=dict(arrowstyle="->", color="#005282", lw=0.9, shrinkA=0, shrinkB=2),
     )
     ann_a2 = ax.annotate(
-        "68% acc.",
+        f"{100 * reject_acc:.0f}% acc.",
         xy=(3 - width / 2, m20[3] + s20[3] + 0.015),
         xytext=(3 - width / 2, 1.075),
         ha="center", va="bottom", fontsize=7.5, color="#444444",
         arrowprops=dict(arrowstyle="->", color="#555555", lw=0.8, shrinkA=0, shrinkB=2),
     )
     ann_a3 = ax.annotate(
-        "10–19 walls\n(up to 8.7 s)",
+        f"{int(min(walls))}–{int(max(walls))} walls\n(up to {wall_s:.1f} s)",
         xy=(6.0, 0.83), xytext=(6.0, 1.055),
         ha="center", va="bottom", fontsize=7.6, color="#A83226",
         arrowprops=dict(arrowstyle="->", color="#A83226", lw=0.85, shrinkA=0, shrinkB=2),
@@ -153,14 +165,23 @@ def build_fig4(
     milp_info = milp_task["milp"]
     m_data = milp_task["methods"]
 
-    palette = {
-        "AMIO (p=1)":    ("#0072B2", "o", "AMIO ($p=1$, 82 ms, 0.3 walls)"),
-        "CBO (aniso)":   ("#E69F00", "^", "CBO (aniso, 28 ms, 0.1 walls)"),
-        "AMIO-Robust":   ("#56B4E9", "v", "AMIO-Robust (572 ms, 0.0 walls)"),
-        "CE (top-10%)":  ("#009E73", "s", "CE (top-10%, 67 ms, 0.0 walls)"),
-        "Adam (64-st)":  ("#CC79A7", "X", "Adam (64-st, 285 ms, 7.3 walls)"),
-        "Smoothed-Adam": ("#D55E00", "D", "Smoothed-Adam (326 ms, 8.0 walls)"),
+    # method: (colour, marker, label name, qualifier shown before the runtime)
+    styles = {
+        "AMIO (p=1)":    ("#0072B2", "o", "AMIO", "$p=1$"),
+        "CBO (aniso)":   ("#E69F00", "^", "CBO", "aniso"),
+        "AMIO-Robust":   ("#56B4E9", "v", "AMIO-Robust", None),
+        "CE (top-10%)":  ("#009E73", "s", "CE", "top-10%"),
+        "Adam (64-st)":  ("#CC79A7", "X", "Adam", "64-st"),
+        "Smoothed-Adam": ("#D55E00", "D", "Smoothed-Adam", None),
     }
+    mean_ms = {m: float(np.mean(m_data[m]["ms"])) for m in styles}
+    mean_bnd = {m: float(np.mean(m_data[m]["bnd"])) for m in styles}
+    palette = {}
+    for m, (col, mk, name, qual) in styles.items():
+        stats = f"{mean_ms[m]:.0f} ms, {mean_bnd[m]:.1f} walls"
+        palette[m] = (col, mk, f"{name} ({qual + ', ' if qual else ''}{stats})")
+    moment_solvers = ("AMIO (p=1)", "CBO (aniso)", "AMIO-Robust", "CE (top-10%)")
+    moment_ms = [mean_ms[m] for m in moment_solvers]
 
     # Plot faint per-seed points + bold mean markers for GPU methods
     for m_name, (col, mk, leg_lbl) in palette.items():
@@ -190,14 +211,16 @@ def build_fig4(
 
     # Clean in-plot callouts highlighting the two opposite regimes
     ann_b1 = ax2.annotate(
-        "Integral-moment cluster\n(in-bounds, 28–572 ms)",
+        f"Integral-moment cluster\n(in-bounds, {min(moment_ms):.0f}–{max(moment_ms):.0f} ms)",
         xy=(1.13, 0.94), xytext=(1.33, 0.78),
         ha="center", va="center", fontsize=8.0, color="#005282",
         bbox=dict(boxstyle="round,pad=0.25", fc="#F0F7FC", ec="#0072B2", lw=0.7, alpha=0.92),
         arrowprops=dict(arrowstyle="->", color="#0072B2", lw=1.0),
     )
     ann_b2 = ax2.annotate(
-        "Certified global max of $\\hat{f}$\n(Exact MILP: 20.4 s, 8 walls)\nGoodhart collapse ($f_{\\mathrm{true}}=0.17$)",
+        "Certified global max of $\\hat{f}$\n"
+        f"(Exact MILP: {milp_info['ms'] / 1000.0:.1f} s, {milp_info['bnd']} walls)\n"
+        f"Goodhart collapse ($f_{{\\mathrm{{true}}}}={my:.2f}$)",
         xy=(mx - 0.015, my + 0.02), xytext=(1.28, 0.37),
         ha="center", va="center", fontsize=7.8, color="#8C101E",
         bbox=dict(boxstyle="round,pad=0.28", fc="#FDF2F2", ec="#B2182B", lw=0.7, alpha=0.94),
@@ -245,11 +268,11 @@ def build_fig4(
             "Panel (b) callout boxes overlap!"
         print("  [Verified] All legends outside plot frames and all annotations strictly inside with zero overlap.")
 
-    fig.savefig(out_pdf, bbox_inches="tight", pad_inches=0.08)
+    fig.savefig(out_pdf, bbox_inches="tight", pad_inches=0.15)
     print(f"[Saved Figure 4 PDF] -> {out_pdf}")
     if save_png:
         out_png = os.path.splitext(out_pdf)[0] + ".png"
-        fig.savefig(out_png, dpi=220, bbox_inches="tight", pad_inches=0.08)
+        fig.savefig(out_png, dpi=220, bbox_inches="tight", pad_inches=0.15)
         print(f"[Saved Figure 4 PNG] -> {out_png}")
     plt.close(fig)
 

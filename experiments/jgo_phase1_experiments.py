@@ -1158,7 +1158,7 @@ def generate_fig1_valley_split(device: torch.device, out_path: str):
     h0 = res_t["history"][0]
     mu0, cov0 = h0["pre_split"]
     draw_cov_ellipse(ax, mu0, cov0, n_std=1.5, facecolor="none", edgecolor="#D55E00", lw=1.8, ls="--", label="Iter 0 ellipsoid (valley)")
-    ax.scatter([mu0[0]], [mu0[1]], color="#D55E00", marker="x", s=70, lw=2, zorder=6, label=r"Initial centroid $\mu_0$ ($f(\mu_0)<h_0$)")
+    ax.scatter([mu0[0]], [mu0[1]], color="#D55E00", marker="x", s=70, lw=2, zorder=6, label=r"Initial centroid $\mu_0$ ($f(\mu_0)<h_0^{\mathrm{int}}$)")
 
     if h0["split_v"] is not None:
         v = h0["split_v"]
