@@ -1,0 +1,23 @@
+Device: cuda | CMA-ES: True | sklearn: True | Seeds: 10 | Part: E
+
+================================================================================================
+CONTROL E: DEMŠAR (2006) TASK-LEVEL FRIEDMAN & IMAN-DAVENPORT TESTS (No Seed Pseudoreplication)
+================================================================================================
+  [Suite B All (8 tasks)       ] N_tasks= 8, k= 7 | chi2=27.05 (p=1.41e-04) | Iman F= 9.04 (p=2.36e-06) | CD=3.19
+      AMIO-Robust: 2.50 | AMIO (p=1): 2.62 | CBO (aniso): 2.75 | CE (top-10%): 3.00 | CMA-ES (6-st): 5.25 | Sobol: 5.88 | Adam (64-st): 6.00
+  [Suite B Float32 (4 tasks)   ] N_tasks= 4, k= 7 | chi2=13.39 (p=3.72e-02) | Iman F= 3.79 (p=1.29e-02) | CD=4.50
+      AMIO-Robust: 2.00 | AMIO (p=1): 2.50 | CBO (aniso): 2.75 | CE (top-10%): 4.00 | Adam (64-st): 5.25 | Sobol: 5.50 | CMA-ES (6-st): 6.00
+  [Suite B 4-bit (4 tasks)     ] N_tasks= 4, k= 7 | chi2=18.00 (p=6.23e-03) | Iman F= 9.00 (p=1.26e-04) | CD=4.50
+      CE (top-10%): 2.00 | AMIO (p=1): 2.75 | CBO (aniso): 2.75 | AMIO-Robust: 3.00 | CMA-ES (6-st): 4.50 | Sobol: 6.25 | Adam (64-st): 6.75
+  [Test 1 All (18 tasks)       ] N_tasks=18, k= 7 | chi2=55.38 (p=3.88e-10) | Iman F=17.89 (p=4.45e-14) | CD=2.12
+      CBO (aniso): 2.61 | AMIO-Robust: 2.83 | CE (top-10%): 2.83 | AMIO (p=1): 2.89 | ZO-ES (64-st): 5.00 | Smoothed-Adam: 5.67 | Adam (64-st): 6.17
+  [Test 1 Float32 (9 tasks)    ] N_tasks= 9, k= 7 | chi2=31.05 (p=2.48e-05) | Iman F=10.82 (p=1.38e-07) | CD=3.00
+      AMIO-Robust: 2.33 | CBO (aniso): 2.33 | AMIO (p=1): 2.89 | CE (top-10%): 3.44 | ZO-ES (64-st): 5.00 | Smoothed-Adam: 6.00 | Adam (64-st): 6.00
+  [Test 1 4-bit (9 tasks)      ] N_tasks= 9, k= 7 | chi2=27.57 (p=1.13e-04) | Iman F= 8.35 (p=3.26e-06) | CD=3.00
+      CE (top-10%): 2.22 | AMIO (p=1): 2.89 | CBO (aniso): 2.89 | AMIO-Robust: 3.33 | ZO-ES (64-st): 5.00 | Smoothed-Adam: 5.33 | Adam (64-st): 6.33
+  [Test 2 Depth 6&8 (8 tasks)  ] N_tasks= 8, k= 8 | chi2=30.96 (p=6.33e-05) | Iman F= 8.65 (p=7.14e-07) | CD=3.71
+      CBO (aniso): 1.50 | AMIO (p=1): 3.00 | AMIO-Robust: 3.75 | CE (top-10%): 4.00 | ZO-ES (64-st): 5.25 | CMA-ES (4-st): 5.38 | Smoothed-Adam: 5.75 | Adam (64-st): 7.38
+  [Test 3 Offline MBO (3 tasks)] N_tasks= 3, k=11 | chi2=16.49 (p=8.63e-02) | Iman F= 2.44 (p=4.27e-02) | CD=8.72
+      1MLP + CE (Data): 2.00 | 5LCB + CBO (Data): 3.00 | 1MLP + AMIO (Data): 5.00 | 1MLP + AMIO-Rob (Data): 5.00 | 1MLP + Sm-Adam (Data): 5.50 | 1MLP + AMIO (Box): 6.00 | 1MLP + CBO (Data): 6.33 | 5LCB + AMIO (Data): 6.33 | 1MLP + Adam (Data): 6.83 | 5LCB + Sm-Adam (Data): 9.67 | 5LCB + Adam (Data): 10.33
+
+Done in 0.2s. Saved -> results\test4_control_e_demsar.json

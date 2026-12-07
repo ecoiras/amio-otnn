@@ -1,0 +1,10 @@
+Environment: {'device': 'cuda', 'torch': '2.11.0+cu128', 'cuda': '12.8', 'gpu': 'NVIDIA RTX A2000 12GB', 'python': '3.14.3'}
+Benchmark          |  F32 R2    r_P    rho |   4b R2    r_P    rho  aff R2 | rebuild check
+------------------------------------------------------------------------------------------
+Hartmann-6D        |   0.972  0.986  0.971 |   0.663  0.854  0.781   0.729 | MATCH (0.970513)
+HeatSources-8D     |   0.805  0.897  0.893 |  -2.603  0.525  0.506   0.275 | MATCH (0.791058)
+RobotArm-10D       |   0.937  0.968  0.881 |  -0.058  0.542  0.471   0.294 | MATCH (0.949031)
+AntennaArray-12D   |   0.973  0.987  0.985 |   0.355  0.911  0.901   0.830 | MATCH (0.972617)
+
+Rebuilt surrogates matching the Suite B log: 4/4
+Done in 7.3s. Saved -> L:\progs\amio-otnn\results\suiteb_fidelity.json

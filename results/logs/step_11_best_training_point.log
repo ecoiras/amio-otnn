@@ -1,0 +1,6 @@
+Hartmann-6D        n_train=  2500  best true value in training set = 2.7758  bnd=0   (Suite B, Test 1, Test 3 (MILP))
+HeatSources-8D     n_train=  6000  best true value in training set = 0.9439  bnd=0   (Suite B)
+RobotArm-10D       n_train=  8000  best true value in training set = 0.9805  bnd=0   (Suite B, Test 1, Test 2 (ResMLP), Test 3 (MILP))
+AntennaArray-12D   n_train= 10000  best true value in training set = 0.8624  bnd=0   (Suite B, Test 1, Test 2 (ResMLP), Test 3 (MILP))
+RobotArm-20D       n_train= 15000  best true value in training set = 0.9917  bnd=0   (Test 2)
+AntennaArray-32D   n_train= 20000  best true value in training set = 0.8840  bnd=0   (Test 2)
