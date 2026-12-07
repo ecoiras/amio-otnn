@@ -1,0 +1,44 @@
+{
+  "Hartmann-6D": {
+    "d": 6,
+    "n_train": 2500,
+    "best_true_in_training_set": 2.775848627090454,
+    "bnd": 0,
+    "used_in": "Suite B, Test 1, Test 3 (MILP)"
+  },
+  "HeatSources-8D": {
+    "d": 8,
+    "n_train": 6000,
+    "best_true_in_training_set": 0.9439103603363037,
+    "bnd": 0,
+    "used_in": "Suite B"
+  },
+  "RobotArm-10D": {
+    "d": 10,
+    "n_train": 8000,
+    "best_true_in_training_set": 0.9805489778518677,
+    "bnd": 0,
+    "used_in": "Suite B, Test 1, Test 2 (ResMLP), Test 3 (MILP)"
+  },
+  "AntennaArray-12D": {
+    "d": 12,
+    "n_train": 10000,
+    "best_true_in_training_set": 0.8623600006103516,
+    "bnd": 0,
+    "used_in": "Suite B, Test 1, Test 2 (ResMLP), Test 3 (MILP)"
+  },
+  "RobotArm-20D": {
+    "d": 20,
+    "n_train": 15000,
+    "best_true_in_training_set": 0.9917294979095459,
+    "bnd": 0,
+    "used_in": "Test 2"
+  },
+  "AntennaArray-32D": {
+    "d": 32,
+    "n_train": 20000,
+    "best_true_in_training_set": 0.8840193152427673,
+    "bnd": 0,
+    "used_in": "Test 2"
+  }
+}

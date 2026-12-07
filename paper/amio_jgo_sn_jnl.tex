@@ -1,0 +1,922 @@
+%% Springer Nature Journal Template (sn-jnl)
+%% Target: Journal of Global Optimization / Optimization and Engineering
+%%
+%% Compile with pdfLaTeX + BibTeX (recommended for Springer Editorial Manager):
+%%   pdflatex amio_jgo_sn_jnl
+%%   bibtex   amio_jgo_sn_jnl
+%%   pdflatex amio_jgo_sn_jnl
+%%   pdflatex amio_jgo_sn_jnl
+%%
+%% Note: Delete stale .aux/.bbl files after major edits. Place Springer's official
+%% sn-jnl.cls and sn-mathphys-num.bst in the same folder (paper/).
+
+\documentclass[pdflatex,sn-mathphys-num]{sn-jnl}
+
+\usepackage{graphicx}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{amsthm}
+\usepackage{xcolor}
+\usepackage{manyfoot}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{algorithm}
+\usepackage{algorithmicx}
+\usepackage{algpseudocode}
+
+%% Theorem environments (Springer Nature sn-jnl styles, independent numbering)
+\theoremstyle{thmstyleone}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{lemma}{Lemma}
+
+\theoremstyle{thmstyletwo}
+\newtheorem{remark}{Remark}
+
+\raggedbottom
+
+%% Helper to locate vector PDFs cleanly in flat Springer uploads (paper/) or repo folders
+\newcommand{\includejgofig}[2]{%
+  \IfFileExists{#1}{%
+    \includegraphics[width=\textwidth]{#1}%
+  }{%
+    \IfFileExists{jgo_results/#1}{%
+      \includegraphics[width=\textwidth]{jgo_results/#1}%
+    }{%
+      \IfFileExists{../results/#1}{%
+        \includegraphics[width=\textwidth]{../results/#1}%
+      }{%
+        \fbox{\parbox{0.94\textwidth}{\centering\vspace{1.2em}%
+          \textbf{[Figure file \texttt{#1} not found]}\\[0.4em]%
+          \small #2\vspace{1.2em}}}%
+      }%
+    }%
+  }%
+}
+
+\begin{document}
+
+\title[Adaptive Moment Integral Optimization for Neural Surrogates]{Adaptive Moment Integral Optimization: An Excess-Mass Framework for Global Optimization over Trained and Quantized Neural Surrogates}
+
+\author*[1]{\fnm{Enrique} \sur{Coiras}}\email{enrique.coiras@satcen.europa.eu}
+
+\affil*[1]{\orgname{European Union Satellite Centre}, \orgaddress{\city{Torrej\'{o}n de Ardoz}, \state{Madrid}, \country{Spain}}}
+
+\abstract{Global optimization over trained neural networks (OTNN) is increasingly used in surrogate-assisted engineering design, yet standard gradient-based, evolutionary, and unconstrained mixed-integer solvers can degrade sharply on imperfect surrogates. Pointwise maximization exploits out-of-distribution (OOD) boundary extrapolation artifacts (Goodhart's Law), while static low-bit post-training quantization collapses surrogate gradients to zero almost everywhere. Starting from the elementary identity $\max(a,b) = \tfrac{1}{2}(a+b+|a-b|) = b + (a-b)_+$, we investigate \emph{Adaptive Moment Integral Optimization} (AMIO) within a one-parameter excess-mass family $w_{t,p}(x) \propto (f(x) - h_t)_+^p$ ($p \ge 0$) that connects Zheng's integral level-set optimization and full-covariance Cross-Entropy ($p=0$), linear excess-mass AMIO ($p=1$), and the Boltzmann-weighted limit of Consensus-Based Optimization ($p \to \infty$). Analytically, we prove global monotone convergence of the fixed-domain excess-mass recurrence to $\operatorname*{ess\,sup}_D f$ for any $f \in L^1(D)$ with $\operatorname*{ess\,sup}_D f < \infty$, derive its $O(t^{-2/d})$ interior rate and boundary rates ($O(t^{-2/(d+1)})$ on smooth faces, $O(t^{-1/d})$ at corners), prove inverse-Hessian recovery under the uniform superlevel measure and its preservation at aligned Gaussian fixed points, establish exact bimodal eigenvector separation for modular valley splitting, and quantify dimension-invariant hallucination attenuation for scale-regularized \textsc{AMIO-Robust}. For higher dimensions and offline datasets, we introduce mirror boundary reflection, an $O(d)$ diagonal moment variant (\textsc{AMIO-Diag}), and data-manifold initialization. Across classical benchmarks, 6D--32D Float32 and 4-bit quantized surrogates, ReLU/GELU/Tanh activations, depth-6/8 residual networks, offline model-based optimization, exact and trust-region Big-$M$ MILP (HiGHS), active-boundary controls, and sparse or top-censored training sets, GPU-batched integral-moment solvers significantly outperform gradient and locally smoothed gradient baselines under Dem\v{s}ar task-level statistical tests, and improve on zeroth-order search, CMA-ES, and unconstrained MILP on most surrogate tasks. When the best designs are missing from the training set and the surrogate remains accurate, the population solvers, led by CBO, find designs better than any in the data.}
+
+\keywords{Global optimization, Integral global optimization, Neural network surrogates, Optimization over trained neural networks, Quantized neural networks, Cross-entropy method, Consensus-based optimization}
+
+\pacs[MSC Classification]{90C26, 90C56, 68T07, 65K05}
+
+\maketitle
+
+% ==============================================================================
+\section{Introduction}
+\label{sec:intro}
+% ==============================================================================
+
+Surrogate-assisted global optimization replaces expensive physical simulations or experimental evaluations with trained neural networks $\hat{f}: D \to \mathbb{R}$ over a compact design box $D = \prod_{k=1}^d [a^k, b^k] \subset \mathbb{R}^d$ \cite{Horst2000, Tuy2016}. Optimizing over trained neural networks (OTNN) has been approached via exact mixed-integer linear programming (MILP) encodings of ReLU networks \cite{FischettiJo2018, Grimstad2019, Anderson2020, Tjandraatmadja2020, Ceccon2022}, deterministic spatial branch-and-bound \cite{Schweidtmann2019}, multi-start first-order ascent, and derivative-free evolutionary strategies such as CMA-ES \cite{Hansen2001}.
+
+In engineering workflows, however, optimizing an imperfect neural surrogate exposes two practical failure modes that standard analytical testbeds rarely surface simultaneously:
+\begin{enumerate}
+    \item \emph{Surrogate over-optimization (Goodhart's Law):} Neural surrogates trained on finite 6D--32D datasets can exhibit high validation accuracy ($R^2 \in [0.79, 0.99]$) while still extrapolating spuriously near hypercube faces and corners where training coverage thins. Unconstrained pointwise maximization of $\hat{f}$---whether via multi-start Adam, CMA-ES, or exact MILP---frequently exploits these boundary artifacts, yielding high predicted values $\hat{f}(x^*)$ that correspond to poor physical designs $f_{\mathrm{true}}(x^*)$ \cite{Trabucco2022, Maragno2025}.
+    \item \emph{Zero-gradient quantization plateaus:} In embedded, edge, and hardware-in-the-loop settings, deployed physics emulators or black-box inference APIs frequently execute static low-bit post-training quantized networks (e.g., 4-bit weights and activations \cite{Jacob2018}), where only quantized forward passes are exposed. Quantization turns $\hat{f}$ into a piecewise-constant staircase with $\nabla \hat{f} = 0$ almost everywhere while introducing severe scale and offset drift.
+\end{enumerate}
+
+This paper examines a class of derivative-free, GPU-batched population solvers rooted in integral level-set optimization \cite{ChewZheng1988, ZhengZhuang1995}. Starting from the algebraic identity $\max(f(x), h_t) = h_t + (f(x) - h_t)_+$, we study \emph{Adaptive Moment Integral Optimization} (AMIO) inside a unified one-parameter excess-mass family $w_{t,p}(x) \propto (f(x) - h_t)_+^p$ ($p \ge 0$). Rather than claiming that one variant dominates every setting, our empirical study demonstrates a broader structural phenomenon: population-based integral-moment solvers (\textsc{AMIO}, \textsc{AMIO-Diag}, \textsc{AMIO-Robust}, Cross-Entropy, and Consensus-Based Optimization) consistently avoid OOD boundary collapse and zero-gradient quantization failures where pointwise gradient ascent, local Gaussian smoothing, evolutionary strategies, and unconstrained exact MILP struggle, with the $(f - h)_+^p$ spectrum explaining the distinct tradeoffs among them.
+
+\subsection{Related Work and Positioning}
+\label{sec:related}
+
+\paragraph{Adaptive stochastic search and population-based global optimization.}
+The idea of iteratively updating a search distribution from performance-weighted samples has a rich literature. Chew and Zheng \cite{ChewZheng1988} and Zheng and Zhuang \cite{ZhengZhuang1995} introduced integral level-set global optimization via uniform averaging over superlevel sets $E_t = \{x \in D : f(x) > h_t\}$. The Cross-Entropy (CE) method \cite{Rubinstein1999, RubinsteinKroese2004} replaces mean-level thresholds with adaptive sample quantiles and updates parametric densities by maximum likelihood. Model Reference Adaptive Search (MRAS) \cite{HuFuMarcus2007} and Gradient-Based Adaptive Stochastic Search (GASS) \cite{ZhouHu2014} generalize CE using monotone performance shaping functions and importance weighting to establish asymptotic convergence under idealized sampling assumptions. Information-Geometric Optimization (IGO) \cite{Ollivier2017} provides an invariance-based unification of CE, CMA-ES \cite{Hansen2001}, and natural evolution strategies via quantile-transformed natural gradient flows. (To avoid confusion with Ollivier et al.'s IGO framework, we refer to Chew and Zheng's method by name rather than by acronym.) In parallel, Consensus-Based Optimization (CBO) \cite{Pinnau2017, Carrillo2021} evolves an interacting-particle stochastic differential equation toward a Boltzmann-weighted consensus point, with polarized variants recently developed for multimodal landscapes \cite{Bungert2025}. Our $(f-h)_+^p$ formulation complements these frameworks by isolating a simple, positive-affine-invariant excess-mass kernel with closed-form quadratic moments across $p \ge 0$, modular eigenvector splitting for symmetric modes, and $O(d)$ mirror-reflected diagonal scaling for high-dimensional surrogates.
+
+\paragraph{Exact OTNN and offline model-based optimization.}
+Exact MILP formulations for ReLU networks \cite{FischettiJo2018, Grimstad2019, Anderson2020, Tjandraatmadja2020}, toolkits such as OMLT \cite{Ceccon2022}, and global branch-and-bound \cite{Schweidtmann2019} certify global optimality of $\hat{f}(x)$, and recent constraint-learning methods augment MILPs with trust-region or convex-hull constraints to mitigate OOD extrapolation \cite{Maragno2025}. In machine learning, offline model-based optimization (MBO) combats surrogate exploitation via generative prior conditioning (CbAS \cite{Brookes2019}, a prior-reweighted CE method), conservative surrogate training (COMs \cite{Trabucco2021}), robust model adaptation (RoMA \cite{Yu2021}), and deep ensemble uncertainty penalties \cite{Lakshminarayanan2017, Trabucco2022}. Our contribution is orthogonal to surrogate retraining: we show how the choice of \emph{optimizer} over a fixed surrogate strongly governs OOD exposure, and we evaluate both unconstrained and trust-region MILP alongside CbAS-style and ensemble-LCB baselines.
+
+\subsection{Contributions}
+\label{sec:contributions}
+
+\begin{itemize}
+    \item \textbf{Fixed-domain excess-mass theory (Section~\ref{sec:fixed_domain}):} We prove global monotone convergence of $h_{t+1} = |D|^{-1}\int_D \max(f(x), h_t)\,dx$ to $\operatorname*{ess\,sup}_D f$ for any $f \in L^1(D)$ with $\operatorname*{ess\,sup}_D f < \infty$ (Theorem~\ref{thm:convergence}) and derive its exact asymptotic rate $O(t^{-2/d})$ at smooth interior optima (Proposition~\ref{prop:rate}), along with the boundary rates $O(t^{-2/(d+1)})$ on smooth faces and $O(t^{-1/d})$ at corners (Corollary~\ref{cor:boundary}).
+    \item \textbf{Unified $(f-h)_+^p$ moment analysis and modular algorithm (Section~\ref{sec:amio}):} We derive exact inverse-Hessian recovery $\Sigma_{t,p} = \frac{2\varepsilon_t}{d+2p+2} H^{-1}$ and linear contraction $\frac{d}{d+2p+2}$ for the uniform superlevel operator (Proposition~\ref{prop:spectrum}), prove that exact mean and inverse-Hessian alignment persist at fixed points under unweighted Gaussian sampling (Corollary~\ref{cor:gauss_fp}), establish exact bimodal eigenvector separation (Lemma~\ref{lem:split}), and quantify dimension-invariant spike attenuation for \textsc{AMIO-Robust} (Proposition~\ref{prop:robust}). We further introduce coordinate-wise mirror reflection, an $O(d)$ diagonal variant (\textsc{AMIO-Diag}), and data-manifold initialization.
+    \item \textbf{Controlled empirical study (Sections~\ref{sec:suite_a}--\ref{sec:stress}):} Using Dem\v{s}ar (2006) task-level statistical tests \cite{Demsar2006}, we evaluate classical multimodal benchmarks, 6D--32D Float32 and 4-bit surrogates across ReLU/GELU/Tanh and depth-6/8 residual nets, local Gaussian smoothing (\textsc{Smoothed-Adam}, \textsc{ZO-ES}, including reflected/clamped variants), exact and trust-region Big-$M$ MILP (HiGHS \cite{Huangfu2018}), offline MBO with ensemble LCB and CbAS-style controls, true active-boundary benchmarks to separate genuine OOD protection from interior bias, and sparse or top-censored training sets that test whether optimizers can improve on the best design already in the data.
+\end{itemize}
+
+% ==============================================================================
+\section{Fixed-Domain Excess-Mass Integral Optimization}
+\label{sec:fixed_domain}
+% ==============================================================================
+
+Let $D \subset \mathbb{R}^d$ be a compact measurable domain with finite positive Lebesgue measure $|D| := \lambda(D) \in (0, \infty)$, and let $f \in L^1(D)$ be essentially bounded from above with essential supremum
+\begin{equation}
+    h^* := \operatorname*{ess\,sup}_{x \in D} f(x) = \inf\bigl\{ M \in \mathbb{R} : \lambda(\{x \in D : f(x) > M\}) = 0 \bigr\} < \infty.
+\end{equation}
+Whenever $f$ is continuous on $D = \overline{\operatorname{int}(D)}$, $h^* = \max_{x \in D} f(x)$; in general, $\operatorname*{ess\,sup}_D f$ disregards zero-measure spikes. Writing $(u)_+ := \max(u, 0)$ and using $\max(a,b) = \tfrac{1}{2}(a+b+|a-b|) = b + (a-b)_+$, we define the fixed-domain excess-mass recurrence for $t \ge 0$:
+\begin{align}
+    h_0 &:= \frac{1}{|D|}\int_D f(x)\,dx, \nonumber\\
+    h_{t+1} &:= \frac{1}{|D|}\int_D \max(f(x), h_t)\,dx
+    = h_t + \frac{1}{|D|}\int_D (f(x) - h_t)_+\,dx.
+    \label{eq:fixed_rec}
+\end{align}
+
+\begin{theorem}[Global Monotone Convergence to the Essential Supremum]
+\label{thm:convergence}
+Let $f \in L^1(D)$ satisfy $h^* = \operatorname*{ess\,sup}_D f < \infty$.
+\begin{enumerate}
+    \item If $f$ is constant almost everywhere on $D$, then $h_t = h^*$ for all $t \ge 0$. Otherwise, $\{h_t\}_{t=0}^\infty$ generated by \eqref{eq:fixed_rec} is strictly increasing and bounded above by $h^*$: $h_0 < h_1 < \dots < h_t < h_{t+1} < h^*$ for all $t \ge 0$.
+    \item In all cases, $\lim_{t \to \infty} h_t = h^*$.
+    \item Suppose in addition that $f(x) \le h^*$ for all $x \in D$. Define the integral update $h_{t+1}^{\mathrm{int}} := |D|^{-1}\int_D \max(f(x), \tilde{h}_t)\,dx$ for any sequence $\{\tilde{h}_t\}_{t=0}^\infty$ with $\tilde{h}_0 = h_0$ and
+    \begin{equation}
+        h_{t+1}^{\mathrm{int}} \le \tilde{h}_{t+1} \le h^* \qquad \forall\, t \ge 0,
+    \end{equation}
+    which includes the point-evaluation shortcut $\tilde{h}_{t+1} = \max\bigl(h_{t+1}^{\mathrm{int}}, f(\mu_t)\bigr)$ for any $\mu_t \in D$. Then $\lim_{t \to \infty} \tilde{h}_t = h^*$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(1) Since $f(x) \le h^*$ a.e.\ on $D$, $h_0 \le h^*$. If $f$ is not constant a.e., then $\lambda(\{x \in D : f(x) < h^*\}) > 0$, so $h^* - h_0 = |D|^{-1}\int_D (h^* - f(x))\,dx > 0$. Inductively, assume $h_t < h^*$. By definition of $h^*$, the superlevel set $E_t := \{x \in D : f(x) > h_t\}$ has $\lambda(E_t) > 0$, hence
+\[
+    h_{t+1} - h_t = \frac{1}{|D|}\int_{E_t} (f(x) - h_t)\,dx > 0.
+\]
+Conversely, on $\{x \in D : f(x) < h^*\}$ (of positive measure), $\max(f(x), h_t) < h^*$, giving $h^* - h_{t+1} = |D|^{-1}\int_D (h^* - \max(f(x), h_t))\,dx > 0$.
+
+(2) Since $\{h_t\}$ is non-decreasing and bounded above by $h^*$, $L := \lim_{t\to\infty} h_t$ exists with $h_0 \le L \le h^*$. For every $t \ge 0$ and a.e.\ $x \in D$, $0 \le (f(x) - h_t)_+ \le |f(x)| + |h_0| \in L^1(D)$, and $(f(x) - h_t)_+ \to (f(x) - L)_+$ pointwise. By the Lebesgue Dominated Convergence Theorem,
+\[
+    0 = \lim_{t\to\infty} (h_{t+1} - h_t) = \frac{1}{|D|}\int_D (f(x) - L)_+\,dx.
+\]
+Since $(f(x) - L)_+ \ge 0$, $f(x) \le L$ a.e.\ on $D$, whence $h^* \le L$ and $L = h^*$.
+
+(3) Because $h \mapsto |D|^{-1}\int_D \max(f(x), h)\,dx$ is non-decreasing in $h$, induction gives $h_t \le \tilde{h}_t \le h^*$ for all $t \ge 0$. Part~(2) and the squeeze theorem yield $\lim_{t\to\infty} \tilde{h}_t = h^*$.
+\end{proof}
+
+Theorem~\ref{thm:convergence} requires no convexity, differentiability, or continuity. However, integrating over the fixed domain $D$ suffers an exponential volume bottleneck as $d$ grows.
+
+\begin{proposition}[Asymptotic $O(t^{-2/d})$ Interior Rate and Curse of Dimensionality]
+\label{prop:rate}
+Suppose $f \in C^2(D)$ attains a unique global maximum $h^* = f(x^*)$ at an interior point $x^* \in \operatorname{int}(D)$ with negative-definite Hessian $\nabla^2 f(x^*) = -H \prec 0$. Let $\varepsilon_t := h^* - h_t > 0$ denote the optimality gap of \eqref{eq:fixed_rec}. Then, as $t \to \infty$,
+\begin{equation}
+    \varepsilon_t \sim \left(\frac{d}{2}\, c\, t\right)^{-2/d}, \qquad
+    c := \frac{(2\pi)^{d/2}}{|D|\sqrt{\det H}\,\Gamma\!\left(\frac{d}{2} + 2\right)}.
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+By Theorem~\ref{thm:convergence}, $\varepsilon_t \to 0^+$. Because $x^*$ is the unique global maximizer and $D$ is compact, for any $\delta > 0$ we have $E_t \subset B_\delta(x^*) \subset \operatorname{int}(D)$ for all sufficiently large $t$. By Taylor's theorem, for any $\eta \in (0, 1)$ there exists $\delta > 0$ such that on $B_\delta(x^*)$,
+\[
+    h^* - \frac{1+\eta}{2}(x - x^*)^T H (x - x^*) \le f(x) \le h^* - \frac{1-\eta}{2}(x - x^*)^T H (x - x^*).
+\]
+For any $M \succ 0$, substituting $y = M^{1/2}(x - x^*)$ ($dx = (\det M)^{-1/2}\,dy$) and integrating in spherical coordinates with radius $R = \sqrt{2\varepsilon}$ (unit-ball volume $\omega_d = \pi^{d/2}/\Gamma(\frac{d}{2}+1)$) gives
+\begin{align*}
+    \int_{\mathbb{R}^d}\!\left(\varepsilon - \tfrac{1}{2}(x-x^*)^T M (x-x^*)\right)_+ dx
+    &= \frac{d\omega_d}{\sqrt{\det M}}\int_0^{\sqrt{2\varepsilon}}\!\left(\varepsilon - \frac{r^2}{2}\right) r^{d-1}\,dr \\
+    &= \frac{(2\pi)^{d/2}}{\sqrt{\det M}\,\Gamma(\frac{d}{2}+2)}\,\varepsilon^{1+d/2},
+\end{align*}
+using $\frac{d+2}{2}\Gamma(\frac{d}{2}+1) = \Gamma(\frac{d}{2}+2)$. Applying this to $M = (1 \pm \eta)H$ and letting $\eta \to 0^+$ yields $\varepsilon_{t+1} = \varepsilon_t - c\,\varepsilon_t^{1+d/2} + o(\varepsilon_t^{1+d/2})$. Setting $\tau := d/2 > 0$ and expanding $(1 - u)^{-\tau} = 1 + \tau u + O(u^2)$ gives
+\[
+    \varepsilon_{t+1}^{-\tau} - \varepsilon_t^{-\tau}
+    = \varepsilon_t^{-\tau}\!\left[\bigl(1 - c\varepsilon_t^\tau + o(\varepsilon_t^\tau)\bigr)^{-\tau} - 1\right]
+    = \tau c + o(1).
+\]
+By the Stolz--Ces\`{a}ro theorem, $\lim_{t\to\infty} \varepsilon_t^{-\tau}/t = \tau c$, so $\varepsilon_t \sim (\tau c t)^{-1/\tau} = (\frac{d}{2} c t)^{-2/d}$.
+\end{proof}
+
+\begin{corollary}[Boundary Rates]
+\label{cor:boundary}
+Let $D$ be a box and suppose $f$ is $C^2$ near a unique global maximizer $x^* \in \partial D$ at which exactly $k \in \{1, \dots, d\}$ box constraints are active, the partial derivative of $f$ along each active coordinate is nonzero and points out of $D$, and the Hessian of $f$ restricted to the $d - k$ free coordinates is negative definite. Then the gap of \eqref{eq:fixed_rec} satisfies $\varepsilon_t = \Theta(t^{-2/(d+k)})$. In particular, a smooth codimension-$1$ face ($k=1$) gives $\Theta(t^{-2/(d+1)})$ and a hypercube corner ($k=d$) gives $\Theta(t^{-1/d})$.
+\end{corollary}
+
+\begin{proof}[Proof sketch]
+For small $\varepsilon$, the superlevel set $\{x \in D : f(x) > h^* - \varepsilon\}$ is contained in, and contains, boxes of side $\Theta(\varepsilon)$ in the $k$ active coordinates times ellipsoids of radius $\Theta(\sqrt{\varepsilon})$ in the $d-k$ free ones, so $\int_D (f(x) - h^* + \varepsilon)_+\,dx = \Theta(\varepsilon^{1 + k + (d-k)/2}) = \Theta(\varepsilon^{1 + (d+k)/2})$. Hence $\varepsilon_{t+1} = \varepsilon_t - \Theta(\varepsilon_t^{1+\tau'})$ with $\tau' := (d+k)/2$, and the Stolz--Ces\`{a}ro argument of Proposition~\ref{prop:rate}, applied to upper and lower bounds, gives $\varepsilon_t^{-\tau'} = \Theta(t)$.
+\end{proof}
+
+Both rates coincide at $\Theta(t^{-1})$ when $d=1$: on $D=[-1,1]$ ($|D|=2$), Proposition~\ref{prop:rate} gives $\varepsilon_t \sim 9/t^2$ for the interior maximum $f(x)=-x^2+1$ ($H=2$, $c=2/3$), whereas the boundary maxima $f(x)=x^2$ and $f(x)=\tfrac{1}{2}x^2-x$ decay as $\varepsilon_t \sim 4/t$ and $\varepsilon_t \sim 8/t$. In dimensions $d \ge 6$, fixed-domain integration is practically unusable because the active volume fraction shrinks as $\varepsilon^{d/2}/|D|$.
+
+% ==============================================================================
+\section{Adaptive Moment Integral Optimization (AMIO)}
+\label{sec:amio}
+% ==============================================================================
+
+\subsection{The Unified \texorpdfstring{$(f-h)_+^p$}{(f-h)+p} Moment Spectrum}
+\label{sec:spectrum}
+
+To overcome the fixed-domain volume bottleneck while preserving the integral structure of \eqref{eq:fixed_rec}, we define a one-parameter excess-mass kernel ($p \ge 0$):
+\begin{equation}
+    m_{t,p}(x) := \begin{cases}
+        \mathbb{I}[f(x) > h_t], & p = 0,\\
+        (f(x) - h_t)_+^p, & p > 0,
+    \end{cases}
+    \qquad
+    w_{t,p}(x) := \frac{m_{t,p}(x)}{\int_D m_{t,p}(u)\,du},
+    \label{eq:weights}
+\end{equation}
+with first and second central moments (under uniform Lebesgue measure on $D$):
+\begin{equation}
+    \mu_{t,p} := \mathbb{E}_{w_{t,p}}[X], \qquad
+    \Sigma_{t,p} := \mathbb{E}_{w_{t,p}}\!\bigl[(X - \mu_{t,p})(X - \mu_{t,p})^T\bigr].
+    \label{eq:moments}
+\end{equation}
+
+\begin{proposition}[Idealized $(f-h)_+^p$ Moment Spectrum and Inverse-Hessian Recovery]
+\label{prop:spectrum}
+Let $f(x) = h^* - \frac{1}{2}(x - x^*)^T H (x - x^*)$ with $H \succ 0$ and gap $\varepsilon_t = h^* - h_t > 0$ small enough that $E_t = \{x : f(x) > h_t\} \subset D$. Under the uniform-measure density $w_{t,p}$ in \eqref{eq:weights}, for every $p \ge 0$:
+\begin{enumerate}
+    \item \emph{(Exact inverse-Hessian recovery)} $\mu_{t,p} = x^*$ and
+    \begin{equation}
+        \Sigma_{t,p} = \frac{2\,\varepsilon_t}{d + 2p + 2}\,H^{-1}.
+    \end{equation}
+    \item \emph{(Linear contraction)} Updating the level via $h_{t+1}^{(p)} := \mathbb{E}_{w_{t,p}}[f(X)]$ yields geometric convergence:
+    \begin{equation}
+        h^* - h_{t+1}^{(p)} = \frac{d}{d + 2p + 2}\,\varepsilon_t.
+    \end{equation}
+    \item \emph{(Connections across $p$)} Setting $p=0$ recovers Zheng's uniform superlevel averaging \cite{ChewZheng1988, ZhengZhuang1995} (contraction $\frac{d}{d+2}$) and, with quantile thresholds, full-covariance Cross-Entropy \cite{Rubinstein1999}. Setting $p=1$ gives linear excess-mass AMIO (contraction $\frac{d}{d+4}$). As $p \to \infty$, $\frac{d}{d+2p+2} \to 0$ and $w_{t,p}$ concentrates sharply on $\arg\max_D f$, paralleling the Laplace/Boltzmann weighting $\exp(\beta f(x))$ of Consensus-Based Optimization (CBO) \cite{Pinnau2017, Carrillo2021} (which evolves an interacting-particle SDE rather than a parametric Gaussian moment update).
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Substitute $y = H^{1/2}(x - x^*)$ so that $f(x) - h_t = \varepsilon_t - \frac{1}{2}\|y\|^2$ on $\|y\| \le \sqrt{2\varepsilon_t}$. By radial symmetry, $\mathbb{E}_{w_{t,p}}[Y] = 0$ (hence $\mu_{t,p} = x^*$) and $\mathbb{E}_{w_{t,p}}[YY^T] = \frac{1}{d}\mathbb{E}_{w_{t,p}}[\|Y\|^2]\,I_d$. With $v = r^2 / (2\varepsilon_t) \in [0, 1]$, Beta-function identities yield
+\begin{align*}
+    \mathbb{E}_{w_{t,p}}\!\left[\|Y\|^2\right]
+    &= 2\varepsilon_t\,\frac{\int_0^1 v^{d/2}(1-v)^p\,dv}{\int_0^1 v^{d/2-1}(1-v)^p\,dv} \\
+    &= 2\varepsilon_t\,\frac{\mathrm{B}(\frac{d}{2}+1, p+1)}{\mathrm{B}(\frac{d}{2}, p+1)}
+    = \frac{2d\,\varepsilon_t}{d + 2p + 2}.
+\end{align*}
+Transforming back via $x - x^* = H^{-1/2}y$ gives $\Sigma_{t,p} = \frac{2\varepsilon_t}{d+2p+2} H^{-1}$ and $h^* - \mathbb{E}_{w_{t,p}}[f(X)] = \frac{1}{2}\mathbb{E}_{w_{t,p}}[\|Y\|^2] = \frac{d}{d+2p+2}\varepsilon_t$.
+\end{proof}
+
+Proposition~\ref{prop:spectrum} analyzes uniform Lebesgue integration over $E_t$, whereas practical adaptive-sampling algorithms (including Algorithm~\ref{alg:amio} and CE) draw samples from a Gaussian proposal $q_t = \mathcal{N}(\mu_t, \gamma \Sigma_t)$ without importance-weight division $1/q_t(x)$ (which exhibits high variance in moderate-to-high dimensions). The next corollary shows that fixed-point alignment with $x^*$ and $H^{-1}$ still holds exactly under unweighted Gaussian sampling, with a strictly faster contraction constant.
+
+\begin{corollary}[Fixed-Point Alignment Under Unweighted Gaussian Sampling]
+\label{cor:gauss_fp}
+Under the quadratic assumptions of Proposition~\ref{prop:spectrum}, suppose samples are drawn from an aligned Gaussian proposal $q = \mathcal{N}(x^*, \sigma_q^2 H^{-1})$ ($\sigma_q > 0$) without importance-weight correction, yielding the tilted density $w_{t,p}^q(x) \propto m_{t,p}(x)\,q(x)$ on $E_t$. Let $u := \varepsilon_t / \sigma_q^2 > 0$. Then:
+\begin{equation}
+    \mu_{t,p}^q = x^*, \qquad
+    \Sigma_{t,p}^q = \frac{2\,\varepsilon_t}{d}\, \kappa_{d,p}(u)\, H^{-1}, \qquad
+    h^* - \mathbb{E}_{w_{t,p}^q}[f(X)] = \kappa_{d,p}(u)\,\varepsilon_t,
+\end{equation}
+where
+\begin{equation}
+    \kappa_{d,p}(u) := \frac{\int_0^1 v^{d/2}(1-v)^p e^{-u v}\,dv}{\int_0^1 v^{d/2-1}(1-v)^p e^{-u v}\,dv} \in \left(0,\, \frac{d}{d+2p+2}\right),
+\end{equation}
+and $\lim_{u \to 0^+} \kappa_{d,p}(u) = \frac{d}{d+2p+2}$.
+\end{corollary}
+
+\begin{proof}
+In whitened coordinates $y = H^{1/2}(x - x^*)$, the proposal density $q(y) \propto \exp(-\|y\|^2 / (2\sigma_q^2)) = \exp(-u v)$ is radially symmetric around $0$, where $v = \|y\|^2/(2\varepsilon_t)$. Hence $\mathbb{E}_{w_{t,p}^q}[Y]=0$, $\mathbb{E}_{w_{t,p}^q}[YY^T] = \frac{2\varepsilon_t}{d}\kappa_{d,p}(u) I_d$, and $\mathbb{E}_{w_{t,p}^q}[\frac{1}{2}\|Y\|^2] = \kappa_{d,p}(u)\varepsilon_t$. Because $v \mapsto e^{-u v}$ is strictly decreasing on $[0,1]$ for $u > 0$, Chebyshev's association inequality gives $\kappa_{d,p}(u) < \kappa_{d,p}(0) = \frac{d}{d+2p+2}$, with equality in the broad-proposal limit $u \to 0^+$.
+\end{proof}
+
+\begin{remark}[Positive Affine Invariance vs.\ Rank Invariance on Quantized Surrogates]
+\label{rem:affine}
+For any $p \ge 0$, the normalized weights $w_{t,p}(x) \propto (f(x) - h_t)_+^p$ are strictly invariant under positive affine transformations $f \mapsto a f + b$ ($a > 0$, $b \in \mathbb{R}$) provided $h_t$ transforms consistently. In static low-bit quantization, aggressive per-tensor rounding often introduces large scale and bias drift that drives raw validation $R^2 < 0$ while preserving positive Pearson correlation $r_P$ and Spearman rank correlation $\rho_S$. Note that positive affine invariance handles linear scale/offset drift ($r_P$), whereas purely rank-based methods such as top-quantile \textsc{CE} ($p=0$) and \textsc{CMA-ES} are additionally invariant to nonlinear monotone warpings ($\rho_S$), which helps explain why \textsc{CE} often edges out linear $p=1$ weighting under heavy 4-bit distortion (Section~\ref{sec:suite_b}).
+\end{remark}
+
+\subsection{Modular Eigenvector Valley Splitting for Multimodal Landscapes}
+\label{sec:splitting}
+
+On multimodal landscapes with separated equal-height basins, any single-ellipsoid moment estimator places its centroid $\mu_{t,p}$ in the low-valued valley between modes. We detect this via the \emph{valley trigger} $f(\mu_{t,p}) < h_{t+1}^{\mathrm{int}}$ and bisect the active sample cloud along the dominant eigenvector $v_1$ of $\Sigma_{t,p}$.
+
+\begin{lemma}[Exact Bimodal Eigenvector Separation]
+\label{lem:split}
+Suppose $w_{t,p}$ is an equal-weight mixture of two identical localized modes centered at $c_1 \neq c_2 \in \mathbb{R}^d$, each with within-mode covariance $\sigma_{\mathrm{mode}}^2 I_d$. Then by the law of total covariance,
+\begin{equation}
+    \Sigma_{t,p} = \sigma_{\mathrm{mode}}^2 I_d + \frac{1}{4}(c_2 - c_1)(c_2 - c_1)^T,
+\end{equation}
+whose unique dominant eigenvector is $v_1 = (c_2 - c_1)/\|c_2 - c_1\|$. Consequently, the split hyperplane $(x - \mu_{t,p})^T v_1 = 0$ is the exact perpendicular bisector separating the two modes.
+\end{lemma}
+
+\begin{proof}
+The mixture mean is $\mu = \frac{1}{2}(c_1 + c_2)$, and the between-mode covariance is $\frac{1}{2}(c_1-\mu)(c_1-\mu)^T + \frac{1}{2}(c_2-\mu)(c_2-\mu)^T = \frac{1}{4}(c_2-c_1)(c_2-c_1)^T$. Adding $\sigma_{\mathrm{mode}}^2 I_d$ shifts all eigenvalues by $\sigma_{\mathrm{mode}}^2$, leaving $v_1 = (c_2-c_1)/\|c_2-c_1\|$ as the unique eigenvector of largest eigenvalue $\sigma_{\mathrm{mode}}^2 + \frac{1}{4}\|c_2-c_1\|^2$.
+\end{proof}
+
+Eigenvector valley splitting is a modular geometry operator applicable to any $p \ge 0$ (verified for $p \in \{0, 1, 2\}$ in Section~\ref{sec:suite_a}). To avoid redundant branching, overlapping child branches within distance $1.25\sqrt{\operatorname{tr}(\Sigma_a)+\operatorname{tr}(\Sigma_b)}$ are merged whenever their midpoint value $f(\tfrac{1}{2}(\mu_a+\mu_b))$ exhibits no valley, and at most $B_{\max}$ branches are retained per iteration. Figure~\ref{fig:valley_2d} illustrates both eigenvector valley splitting on symmetric 2D twin peaks and anisotropic covariance alignment along the curved Shifted Rosenbrock ridge.
+
+\begin{figure}[t]
+\centering
+\includejgofig{fig1_valley_split_2d.pdf}{Left: Eigenvector valley splitting on 2D Twin Peaks. Right: Anisotropic covariance ellipsoid alignment on 2D Shifted Rosenbrock.}
+\caption{Geometric mechanics of AMIO ($p=1$): (a) on symmetric twin peaks, the initial centroid $\mu_0$ falls in the valley ($f(\mu_0) < h_0^{\mathrm{int}}$), triggering bisection orthogonal to the dominant eigenvector $v_1$ (Lemma~\ref{lem:split}) so two branches contract onto both optima; (b) on curved Shifted Rosenbrock, excess-mass covariance ellipsoids align with the local inverse Hessian, the geometry that Proposition~\ref{prop:spectrum} and Corollary~\ref{cor:gauss_fp} characterize at quadratic fixed points.}
+\label{fig:valley_2d}
+\end{figure}
+
+\subsection{Scale-Regularized Robust Mode (AMIO-Robust)}
+\label{sec:robust}
+
+On imperfect neural surrogates, narrow hallucinated spikes can sit higher than the true physical optimum. In \textsc{AMIO-Robust}, we enforce a coordinate-wise eigenvalue floor $\sigma_{\min} = r_{\min}/\sqrt{d}$ (corresponding to expected Euclidean perturbation radius $\approx r_{\min}$), maintain a minimum active fraction $\rho_{\min} = 0.15$ to prevent threshold starvation, and score candidate centroids by their local Gaussian-smoothed expectation $\bar{f}_\sigma(x) := \mathbb{E}_{\xi \sim \mathcal{N}(0, \sigma^2 I)}[f(x + \xi)] = (f * \phi_\sigma)(x)$ estimated from $192$ in-bounds draws.
+
+\begin{proposition}[Scale-Regularized Spike Attenuation]
+\label{prop:robust}
+Consider a surrogate $\hat{f}(x) = f_0(x) + s(x)$ on $\mathbb{R}^d$, where $s \ge 0$ is a localized hallucination spike and $\phi_\sigma$ is the isotropic Gaussian kernel $\mathcal{N}(0, \sigma^2 I_d)$.
+\begin{enumerate}
+    \item \emph{(Distribution-free volume bound)} If $s(x) \le A_s$ and $\operatorname{supp}(s) \subseteq S$ with volume $|S|$, then $(s * \phi_\sigma)(x) \le A_s |S| / (2\pi\sigma^2)^{d/2}$ for all $x \in \mathbb{R}^d$.
+    \item \emph{(Gaussian spike attenuation)} If $s(x) = A_s \exp(-\|x - x_s\|^2 / (2\sigma_s^2))$, then
+    \begin{equation}
+        \sup_{x \in \mathbb{R}^d} (s * \phi_\sigma)(x) = (s * \phi_\sigma)(x_s) = A_s \left(\frac{\sigma_s^2}{\sigma_s^2 + \sigma^2}\right)^{d/2}.
+    \end{equation}
+    With the Euclidean-radius scaling $\sigma = r_{\min}/\sqrt{d}$, the attenuation factor $\bigl(1 + \frac{r_{\min}^2}{d\sigma_s^2}\bigr)^{-d/2}$ converges monotonically to the \emph{dimension-invariant} limit $\exp\bigl(-r_{\min}^2 / (2\sigma_s^2)\bigr)$ as $d \to \infty$.
+    \item \emph{(Rejection condition)} Suppose $\bar{f}_{0,\sigma}(x^*) \ge \tau_0 > \tau_s \ge \bar{f}_{0,\sigma}(x_s)$. Whenever $A_s \bigl(\frac{\sigma_s^2}{\sigma_s^2 + \sigma^2}\bigr)^{d/2} < \tau_0 - \tau_s$, we have $\bar{\hat{f}}_\sigma(x_s) < \bar{\hat{f}}_\sigma(x^*)$ even if pointwise $f_0(x_s) + A_s \gg f_0(x^*)$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(1) Since $\phi_\sigma(\xi) \le (2\pi\sigma^2)^{-d/2}$, $(s * \phi_\sigma)(x) = \int_S s(u)\phi_\sigma(x-u)\,du \le A_s |S| (2\pi\sigma^2)^{-d/2}$.
+(2) Standard Gaussian convolution gives $(s * \phi_\sigma)(x) = A_s\bigl(\frac{\sigma_s^2}{\sigma_s^2+\sigma^2}\bigr)^{d/2}\exp\bigl(-\frac{\|x-x_s\|^2}{2(\sigma_s^2+\sigma^2)}\bigr)$, maximized at $x = x_s$; substituting $\sigma = r_{\min}/\sqrt{d}$ yields $(1 + r_{\min}^2/(d\sigma_s^2))^{-d/2} \to \exp(-r_{\min}^2/(2\sigma_s^2))$.
+(3) Since $s \ge 0$, $\bar{\hat{f}}_\sigma(x^*) \ge \bar{f}_{0,\sigma}(x^*) \ge \tau_0 > \tau_s + (s * \phi_\sigma)(x_s) \ge \bar{\hat{f}}_\sigma(x_s)$.
+\end{proof}
+
+Because $A_s$ and $\sigma_s$ are unknown in practice, Proposition~\ref{prop:robust} does not provide an a priori worst-case guarantee on arbitrary surrogates; rather, it calibrates $r_{\min}$ as a physical length scale controlling the attenuation of narrow interior artifacts, whereas protection against broad boundary wedges stems from the in-bounds centroid-shift mechanism analyzed in Remark~\ref{rem:boundary}.
+
+\subsection{Algorithm, High-Dimensional Scaling, and Practical Mechanics}
+\label{sec:highdim_design}
+
+To scale AMIO from $d \le 12$ to $d = 20\text{--}32$ and non-uniform offline datasets, we include three modular components in Algorithm~\ref{alg:amio}:
+\begin{enumerate}
+    \item \emph{Coordinate-wise mirror reflection:} In $d \ge 20$, rejecting out-of-bounds Gaussian draws drops $(1 - \text{tail})^d \to 0$ samples whenever a branch nears any face. Folding out-of-bounds coordinates back into $[a^k, b^k]$ via $2$-periodic reflection preserves $100\%$ sample efficiency without piling mass onto box walls.
+    \item \emph{$O(d)$ diagonal excess-mass moments} (\textsc{AMIO-Diag}): For $d \ge 20$, replacing the $O(d^2)$ sample covariance with coordinate-wise weighted variances $\sigma_{t,k}^2 = \sum_j w_j (x_{j,k} - \mu_{t,k})^2$ removes both $O(d^2)$ covariance estimation variance and $O(d^3)$ eigendecompositions.
+    \item \emph{Offline data initialization:} On non-uniform offline datasets where large regions of $D$ lack training data, initializing iteration $0$ directly on $X_{\mathrm{train}}$ (using the $70$th percentile as $h_0$) ensures that $\mu_0$ is a convex combination of real high-performing observations and $\Sigma_0$ aligns with the empirical data manifold.
+\end{enumerate}
+
+\begin{algorithm}[!tbp]
+\caption{Unified Adaptive Moment Integral Optimization (AMIO-$p$)}
+\label{alg:amio}
+\begin{algorithmic}[1]
+\Require Objective $f$, box $D=[a,b] \subset \mathbb{R}^d$, exponent $p \ge 0$, iterations $T$, batch size $N$, max branches $B_{\max}$ (default $4$; $1$ single-branch; $2$ for $d \ge 20$), EMA $\eta_{\mathrm{ema}} = 0.70$, inflation $\gamma = 1.25$, robust radius $r_{\min} \ge 0$ ($0$ standard; $0.20$ robust), active floor $\rho_{\min} = 0.15$, min active count $n_{\min} = \max(2d+2, 16)$ ($\max(d+4, 16)$ if \texttt{diag}), optional offline data $X_{\mathrm{train}}$, covariance mode $\in \{\text{full}, \text{diag}\}$.
+\Ensure Best scored centroid $x^*$.
+\State Set $\sigma_{\min} \leftarrow r_{\min}/\sqrt{d}$; define $\operatorname{Score}(x) := f(x)$ if $r_{\min}=0$, else $\bar{f}_{\sigma_{\min}}(x)$ ($192$ in-bounds draws).
+\State Draw $X_0$ via scrambled Sobol on $D$ (or set $X_0 \leftarrow X_{\mathrm{train}}$); evaluate $y_0 = f(X_0)$ and set $h_0 \leftarrow \operatorname{mean}(y_0)$ (or $Q_{0.70}(y_0)$ for offline data).
+\State Form active set $\mathcal{A}_0 = \{j : y_{0,j} > h_0\}$, excess weights $w_j \propto \mathbb{I}[j \in \mathcal{A}_0]\,(y_{0,j}-h_0)^p$, moments $(\mu_0, \Sigma_0)$, and $\zeta_0 = \operatorname{Score}(\mu_0)$; initialize branch list $\mathcal{B}$ (bisecting along $v_1$ if $B_{\max}>1$ and valley trigger holds).
+\For{$t = 1, \dots, T$}
+    \State $\mathcal{B}_{\mathrm{next}} \leftarrow \emptyset$; $N_b \leftarrow \lfloor N / |\mathcal{B}| \rfloor$.
+    \ForAll{branch $(\mu, \Sigma, h, \zeta) \in \mathcal{B}$}
+        \State Sample $N_b$ points $X \sim \mathcal{N}(\mu, \max(\gamma \Sigma, \sigma_{\min}^2 I))$ (diagonal stds in \textsc{AMIO-Diag}); enforce $X \subset D$ via mirror reflection (or rejection).
+        \State Evaluate $y = f(X)$ in one GPU batch; set $m_j = (y_j - h)_+$ and $\mathcal{A} = \{j : m_j > 0\}$ (if $r_{\min}>0$ and $|\mathcal{A}|/|X| < \rho_{\min}$, relax $h \leftarrow Q_{1-\rho_{\min}}(y)$).
+        \If{$|\mathcal{A}| < n_{\min}$}
+            \State Append $(\mu, \tfrac{1}{2}\Sigma, h, \zeta)$ to $\mathcal{B}_{\mathrm{next}}$ and \textbf{continue}.
+        \EndIf
+        \State Compute $h_{\mathrm{int}} = h + \frac{1}{|X|}\sum_j m_j$; set $w_j \propto \mathbb{I}[j \in \mathcal{A}]\,(m_j / \max_{k\in\mathcal{A}} m_k)^p$ (reducing to uniform $1/|\mathcal{A}|$ on $\mathcal{A}$ when $p=0$), moments $(\mu_{\mathrm{new}}, \Sigma_{\mathrm{new}})$, and $\zeta_{\mathrm{new}} = \operatorname{Score}(\mu_{\mathrm{new}})$.
+        \If{$B_{\max} > 1$ \textbf{and} $\zeta_{\mathrm{new}} < h_{\mathrm{int}}$}
+            \State Bisect $\mathcal{A}$ by $(x - \mu_{\mathrm{new}})^T v_1 \ge 0$ into two child branches and append to $\mathcal{B}_{\mathrm{next}}$.
+        \Else
+            \State $\mu' \leftarrow \eta_{\mathrm{ema}}\mu_{\mathrm{new}} + (1-\eta_{\mathrm{ema}})\mu$, \; $\Sigma' \leftarrow \eta_{\mathrm{ema}}\Sigma_{\mathrm{new}} + (1-\eta_{\mathrm{ema}})\Sigma$, \; $\zeta' \leftarrow \operatorname{Score}(\mu')$.
+            \State Append $(\mu', \Sigma', \max(h_{\mathrm{int}}, \zeta_{\mathrm{new}}, \zeta'), \zeta')$ to $\mathcal{B}_{\mathrm{next}}$.
+        \EndIf
+    \EndFor
+    \State Merge overlapping branches in $\mathcal{B}_{\mathrm{next}}$ lacking a midpoint valley; retain top $B_{\max}$ in $\mathcal{B}$.
+\EndFor
+\State \Return best scored centroid $x^*$ observed across all iterations.
+\end{algorithmic}
+\end{algorithm}
+
+\begin{remark}[Theory--Algorithm Scope and Threshold Inertia Ablation]
+\label{rem:scope}
+Theorem~\ref{thm:convergence} and Proposition~\ref{prop:rate} govern the idealized fixed-domain recurrence \eqref{eq:fixed_rec}, while Proposition~\ref{prop:spectrum}, Corollary~\ref{cor:gauss_fp}, and Lemma~\ref{lem:split} characterize local quadratic and bimodal geometry. Note that the numerical constants in Proposition~\ref{prop:spectrum} hold for the uniform superlevel measure, whereas Algorithm~\ref{alg:amio} uses unweighted Gaussian sampling (Corollary~\ref{cor:gauss_fp}), the centroid-shortcut update $\max(h_{\mathrm{int}}, f(\mu))$, and EMA damping. In particular, at an exactly aligned fixed point $\mu_t = x^*$ the centroid shortcut sets $h_{t+1} = f(x^*) = h^*$ at once, so $\kappa_{d,p}$ describes the moment geometry rather than the observed convergence rate of Algorithm~\ref{alg:amio}, which is governed by finite-sample centroid error. Global almost-sure convergence of finite-sample adaptive splitting remains open, as for full-covariance CE and CMA-ES. We also tested adding quantile-capped inertia to $h_t$ and heavy-ball momentum to $\mu_t$ across six classical and surrogate tasks (10 seeds): because the centroid shortcut $\max(h_{\mathrm{int}}, f(\mu))$ already raises $h_t$ above the $90$th--$95$th batch percentile, $h$-inertia was identical to standard AMIO on 5/6 tasks and slightly accelerated OOD drift on \emph{RobotArm-10D} ($0.926 \to 0.897$). Conversely, on steep funnels such as \emph{ShiftedAckley-10D}, aggressive $f(\mu)$ jumps caused active-set starvation ($|\mathcal{A}| < n_{\min}$) in $43.9/45$ steps, whereas rank-1 momentum covariance elongation solved $5/10$ \emph{ShiftedRosenbrock-5D} seeds to $-0.005$ at the cost of overshooting micro-rugged \emph{ShiftedRastrigin-8D}. We therefore keep standard EMA as the low-variance default.
+\end{remark}
+
+\begin{remark}[In-Bounds Centroid Restoring Shift vs.\ Local Gradient Smoothing]
+\label{rem:boundary}
+Why do population-based integral-moment methods resist surrogate boundary collapse even when locally smoothed gradient ascent (\textsc{Smoothed-Adam}, \textsc{ZO-ES}) fails? In neural surrogates, OOD boundary artifacts typically take the form of broad, approximately linear wedges sloping upward toward faces and corners of $[0,1]^d$. Convolving a linear ramp with a symmetric Gaussian preserves its outward slope, so projected \textsc{Smoothed-Adam} and \textsc{ZO-ES}---even when perturbations are mirror-reflected or clamped in-bounds (verified in Section~\ref{sec:controls})---continue ascending into $4\text{--}19$ box walls. By contrast, integral-moment methods place each iterate at the weighted centroid of an in-bounds sample cloud: for a Gaussian of scale $\sigma$ centered near any box wall, both truncation and mirror reflection fold probability mass strictly into the interior, shifting the unweighted centroid inward by $\sigma\sqrt{2/\pi}$ per active wall. Unless the boundary ramp is steep enough relative to broad interior basins to overcome this $\Theta(\sigma)$ inward shift, iterates remain naturally centered in well-supported interior regions without requiring ensembles or explicit OOD penalties. (Section~\ref{sec:controls} directly tests the converse case where the true physical optimum genuinely lies on box walls.)
+\end{remark}
+
+% ==============================================================================
+\section{Experimental Protocol and Suite A: Classical \texorpdfstring{$p$}{p}-Spectrum Ablation}
+\label{sec:suite_a}
+% ==============================================================================
+
+\subsection{Protocol, Hyperparameters, and Evaluation Metrics}
+\label{sec:protocol}
+
+All neural-network forward/backward passes and population optimizers run in PyTorch on a single NVIDIA RTX A2000 (12\,GB; PyTorch 2.11.0, CUDA 12.8, Python 3.14), and all experiments and runtimes come from one run of the full pipeline on that machine. Rerunning the pipeline there reproduced most logged results bit-for-bit; the exceptions (CMA-ES on neural surrogates and the surrogates of the clustered offline tasks and of \emph{BoundaryTilt-8D}) differ between runs, most likely because of non-deterministic GPU kernels or updated library versions; on the clustered offline tasks this is enough to reorder the middle of the ranking in Table~\ref{tab:test3_offline}. All reported numbers come from the final run. \textsc{CMA-ES} uses the standard CPU ask/tell library (\texttt{cmaes}) with GPU-batched objective evaluation and exact MILPs run on CPU via \texttt{scipy.optimize.milp} (HiGHS \cite{Huangfu2018}). Reported wall-clock speedups against \textsc{CMA-ES} and \textsc{Exact-MILP} therefore reflect GPU large-batch vectorization versus sequential CPU ask/tell and CPU branch-and-bound, rather than a comparison against GPU-native CMA-ES implementations. Table~\ref{tab:hyperparams} summarizes all optimizer hyperparameters and per-run evaluation budgets. Three implementation details are not visible in Algorithm~\ref{alg:amio}: out-of-bounds draws are rejected in Suites A--B and Test~1 but mirror-reflected in Tests~2--3 and all controls (Control B also reports the rejecting code of Table~\ref{tab:suite_a}); in \textsc{AMIO-Robust} (outside Test~2) the valley trigger compares the smoothed centroid score with the midpoint between the batch mean and $h_{\mathrm{int}}$ and also requires the leading covariance eigenvalue to exceed $(1.5\,\sigma_{\min})^2$; and branches whose centroids lie within $1.5\%$ of the box diagonal are always merged.
+
+\begin{table}[t]
+\caption{Hyperparameters and nominal per-run objective evaluation budgets across all solvers.}
+\label{tab:hyperparams}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.47\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}@{}}
+\toprule
+Method & Core Hyperparameters & Nominal Evals / Run \\
+\midrule
+\textsc{AMIO ($p \in \{0, 0.5, 1, 2\}$)} & $N=4096$, $T=45$ (Suite A) / $40$ (B), $\eta_{\mathrm{ema}}=0.70$, $\gamma=1.25$; $B_{\max}=6$ (Suite A, Split) / $4$; $5\%$ diagonal covariance shrinkage in Test 3 & $188\text{k}$ (A) / $168\text{k}$ (B) \\
+\textsc{AMIO-Diag} ($d \ge 20$) & Diagonal var., mirror reflect, $B_{\max}=2$, $T=65$ (20D) / $80$ (32D) & $270\text{k}$--$332\text{k}$ \\
+\textsc{AMIO-Robust} & $r_{\min}=0.20$ ($0.25$ and diagonal covariance for $d\ge 20$; $0.18$ on offline tasks), $\rho_{\min}=0.15$, $192$ ball draws & $\approx 185\text{k}$ (B) \\
+\textsc{CE (top-10\%)} & $N=4096$, elite frac.\ $0.10$, $\eta_{\mathrm{ema}}=0.70$, $T=45$ (A) / $40$ (B); reflection and $25\%$ diagonal shrinkage for $d \ge 20$ & $188\text{k}$ (A) / $168\text{k}$ (B) \\
+\textsc{CBO (aniso)} & $N=4096$, $\beta=20.0$ on standardized fitness, $\lambda\Delta t=0.20$, $\sigma\sqrt{\Delta t}=0.35$, positions clamped to $D$ & $188\text{k}$ (A) / $168\text{k}$ (B) \\
+\textsc{CMA-ES} & $6$ fixed starts in $[0.1, 0.9]^d$ ($60\text{k}$ cap in A, $48\text{k}$ in B) or $4$ starts ($24\text{k}$ cap, Test 2), $\sigma_0=0.20$, no restart strategy (IPOP restarts added in Control B) & $\le 60\text{k}$ (A) / $\le 48\text{k}$ (B), early stop \\
+\textsc{Adam (64-st)} & $64$ Sobol/data starts, $200$ steps, $\mathrm{lr}=0.03$, projected to $D$ & $12.8\text{k}$ (+ grads) \\
+\textsc{Smoothed-Adam} & $64$ starts, $200$ steps, $K=32$ MC draws at $\sigma=r_{\min}/\sqrt{d}$, $192$ sel. & $422\text{k}$ (+ grads) \\
+\textsc{ZO-ES (64-st)} & $64$ starts, $200$ steps, $16$ antithetic pairs at $\sigma=r_{\min}/\sqrt{d}$ & $422\text{k}$ \\
+\textsc{Sobol} & Scrambled Sobol points, budget matched to \textsc{AMIO ($p=1$)}'s evaluation count in each run & $\approx 164\text{k}$ \\
+\textsc{CbAS-CE} / \textsc{TR-Adam} & Gaussian prior power $0.5$ / $\ell_\infty$ trust radius $0.15$ around starts & $168\text{k}$ / $12.8\text{k}$ \\
+\textsc{Exact-MILP} (HiGHS) & Tight IBP Big-$M$, $\mathrm{mip\_rel\_gap}=10^{-4}$, $45$\,s limit & Certified MIP \\
+\botrule
+\end{tabular}
+\end{table}
+
+We report four quantitative diagnostics across experiments:
+\begin{itemize}
+    \item \emph{True physical objective $f_{\mathrm{true}}(x^*)$} evaluated at the optimizer's returned design $x^*$ (never seen during surrogate optimization), alongside surrogate prediction $\hat{f}(x^*)$.
+    \item \emph{Boundary hits (\texttt{Bnd}):} number of coordinates of $x^*$ within $1\%$ of a box wall, $\sum_{k=1}^d \mathbb{I}\bigl[x^*_k < a^k + 0.01(b^k-a^k) \;\text{or}\; x^*_k > b^k - 0.01(b^k-a^k)\bigr]$.
+    \item \emph{OOD distance ratio (\texttt{OOD$\times$}):} how far $x^*$ lies from the training data relative to typical held-out validation points,
+    \[
+        \mathrm{OOD}\times := \frac{\min_{x_j \in X_{\mathrm{train}}}\|x^* - x_j\|_2}{\operatorname{median}_{x_v \in X_{\mathrm{val}}}\,\min_{x_j \in X_{\mathrm{train}}}\|x_v - x_j\|_2}.
+    \]
+    \item \emph{Dem\v{s}ar (2006) task-level statistics \cite{Demsar2006}:} To avoid pseudoreplication across random seeds, multi-task Friedman ranks, $\chi^2$, Iman--Davenport $F_F$, and two-tailed Nemenyi critical differences ($\mathrm{CD}_{0.05}$ at $\alpha=0.05$) are computed strictly on \emph{per-task mean scores} (one block per task), complemented by Holm-adjusted paired Wilcoxon tests across seeds within individual tasks.
+\end{itemize}
+
+\subsection{Suite A: Classical and Multimodal \texorpdfstring{$p$}{p}-Spectrum Ablation}
+\label{sec:suite_a_results}
+
+We validate Proposition~\ref{prop:spectrum} and Lemma~\ref{lem:split} on six 5D--10D benchmarks over 20 seeds ($T=45$, $N=4096$): \emph{DeceptiveBiFunnel-6D} (broad $0.75$ basin vs.\ narrow $1.0$ peak; global success threshold $\ge 0.95$), \emph{ExactTwinPeaks-8D} (two symmetric global peaks; $\ge 0.95$), \emph{ExactHeat24Modes-8D} (4-source inverse heat problem with $4! = 24$ permutation-symmetric optima; $\ge 0.95$), \emph{ShiftedRastrigin-8D} \cite{Rastrigin1974} ($\ge -0.50$), \emph{ShiftedAckley-10D} \cite{Ackley1987} ($\ge -0.50$), and \emph{ShiftedRosenbrock-5D} \cite{Rosenbrock1960} ($\ge -0.05$). Because \textsc{CMA-ES} uses a $60\text{k}$ evaluation cap compared to $188\text{k}$ for population methods here, Section~\ref{sec:controls} adds a strict matched-budget control at $\approx 61.4\text{k}$ evaluations.
+
+\begin{table}[t]
+\caption{Suite A: Classical and multimodal benchmarks across the $(f-h)_+^p$ spectrum, modular splitting ($p \in \{0,1,2\}$), and baselines (mean $\pm$ std over 20 seeds; global success count in parentheses). Best mean per column in bold.}
+\label{tab:suite_a}
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\multicolumn{4}{@{}l}{\textbf{(a) Deceptive and Macro-Multimodal Benchmarks}} \\
+\midrule
+Method & BiFunnel-6D & TwinPeaks-8D & Heat24-8D \\
+\midrule
+AMIO ($p=0$) & 0.799$\!\pm\!$0.100\,(4/20) & 0.400$\!\pm\!$0.020\,(0/20) & 0.552$\!\pm\!$0.269\,(1/20) \\
+AMIO ($p=0.5$) & 0.962$\!\pm\!$0.089\,(17/20) & 0.410$\!\pm\!$0.025\,(0/20) & 0.616$\!\pm\!$0.308\,(3/20) \\
+AMIO ($p=1$) & 0.987$\!\pm\!$0.054\,(19/20) & 0.425$\!\pm\!$0.029\,(0/20) & 0.730$\!\pm\!$0.321\,(9/20) \\
+AMIO ($p=2$) & 0.995$\!\pm\!$0.007\,(20/20) & 0.441$\!\pm\!$0.032\,(0/20) & 0.888$\!\pm\!$0.166\,(11/20) \\
+\midrule
+AMIO ($p=0$, Split) & 0.799$\!\pm\!$0.100\,(4/20) & 0.993$\!\pm\!$0.003\,(20/20) & \textbf{0.999$\!\pm\!$0.001\,(20/20)} \\
+AMIO ($p=1$, Split) & 0.987$\!\pm\!$0.054\,(19/20) & 0.998$\!\pm\!$0.001\,(20/20) & \textbf{0.999$\!\pm\!$0.001\,(20/20)} \\
+AMIO ($p=2$, Split) & 0.995$\!\pm\!$0.007\,(20/20) & \textbf{0.999$\!\pm\!$0.000\,(20/20)} & \textbf{0.999$\!\pm\!$0.001\,(20/20)} \\
+\midrule
+CE (top-10\%) & 0.750$\!\pm\!$0.000\,(0/20) & 0.708$\!\pm\!$0.248\,(8/20) & 0.989$\!\pm\!$0.036\,(18/20) \\
+CBO (aniso) & \textbf{0.998$\!\pm\!$0.001\,(20/20)} & 0.997$\!\pm\!$0.001\,(20/20) & 0.992$\!\pm\!$0.013\,(18/20) \\
+CMA-ES (6-st) & 0.850$\!\pm\!$0.122\,(8/20) & \textbf{1.000$\!\pm\!$0.000\,(20/20)} & \textbf{1.000$\!\pm\!$0.000\,(20/20)} \\
+\midrule[\heavyrulewidth]
+\multicolumn{4}{@{}l}{\textbf{(b) Classical Multimodal, Funnel, and Curved-Ridge Benchmarks}} \\
+\midrule
+Method & Rastrigin-8D & Ackley-10D & Rosenbrock-5D \\
+\midrule
+AMIO ($p=0$) & -0.511$\!\pm\!$0.697\,(14/20) & -1.367$\!\pm\!$0.335\,(0/20) & -0.384$\!\pm\!$0.079\,(0/20) \\
+AMIO ($p=0.5$) & -1.420$\!\pm\!$3.337\,(12/20) & -1.275$\!\pm\!$0.386\,(0/20) & -0.343$\!\pm\!$0.144\,(0/20) \\
+AMIO ($p=1$) & -1.404$\!\pm\!$3.857\,(11/20) & -1.102$\!\pm\!$0.266\,(0/20) & -0.399$\!\pm\!$0.234\,(0/20) \\
+AMIO ($p=2$) & -1.470$\!\pm\!$3.883\,(12/20) & -0.491$\!\pm\!$0.197\,(9/20) & -0.861$\!\pm\!$0.684\,(0/20) \\
+\midrule
+AMIO ($p=0$, Split) & -2.363$\!\pm\!$1.080\,(1/20) & -1.367$\!\pm\!$0.335\,(0/20) & -0.384$\!\pm\!$0.079\,(0/20) \\
+AMIO ($p=1$, Split) & -1.831$\!\pm\!$1.533\,(5/20) & -1.102$\!\pm\!$0.266\,(0/20) & -0.397$\!\pm\!$0.235\,(0/20) \\
+AMIO ($p=2$, Split) & -1.468$\!\pm\!$1.210\,(5/20) & -0.491$\!\pm\!$0.197\,(9/20) & -0.861$\!\pm\!$0.684\,(0/20) \\
+\midrule
+CE (top-10\%) & \textbf{-0.000$\!\pm\!$0.000\,(20/20)} & -0.001$\!\pm\!$0.000\,(20/20) & -1.179$\!\pm\!$0.122\,(0/20) \\
+CBO (aniso) & -3.614$\!\pm\!$1.281\,(0/20) & -0.076$\!\pm\!$0.024\,(20/20) & -4.169$\!\pm\!$0.522\,(0/20) \\
+CMA-ES (6-st) & -4.328$\!\pm\!$1.381\,(0/20) & \textbf{-0.000$\!\pm\!$0.000\,(20/20)} & \textbf{0.000$\!\pm\!$0.000\,(20/20)} \\
+\botrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:suite_a} and Figure~\ref{fig:p_spectrum} confirm three predictions of Section~\ref{sec:amio}:
+\begin{enumerate}
+    \item \emph{Monotonic bias--variance tradeoff along $p$:} On \emph{DeceptiveBiFunnel-6D}, success rises monotonically with peak weighting: \textsc{CE} ($0/20$) $\to p=0$ ($4/20$) $\to p=0.5$ ($17/20$) $\to p=1$ ($19/20$) $\to p=2$ ($20/20$) $\to$ \textsc{CBO} ($20/20$). The same monotonic contraction holds on \emph{ShiftedAckley-10D} ($-1.367 \to -0.491 \to -0.076$). On micro-rugged \emph{ShiftedRastrigin-8D}, the slope reverses: broad averaging (\textsc{CE} $20/20$, $p=0$ $14/20$) outperforms steep concentration (\textsc{CBO} $0/20$, \textsc{CMA-ES} $0/20$).
+    \item \emph{Orthogonality of exponent $p$ and eigenvector splitting:} Enabling splitting lifts every exponent ($p=0,1,2$) from $0/20$ to $20/20$ on \emph{ExactTwinPeaks-8D} (with final accuracy tightening $0.993 \to 0.998 \to 0.9995$ per Proposition~\ref{prop:spectrum}) and to $20/20$ ($0.999$) on \emph{ExactHeat24Modes-8D} (vs.\ $18/20$ for \textsc{CE} and \textsc{CBO}). Splitting does not rescue $p=0$ on \emph{DeceptiveBiFunnel-6D} ($4/20$ both ways) because the wide $0.75$ basin captures the unweighted centroid ($f(\mu_0) \approx 0.75 > h_{\mathrm{int}}$). Thus height weighting ($p \ge 1$) resolves asymmetric deceptive funnels while eigenvector splitting resolves symmetric equal-height modes.
+    \item \emph{Zero false splits on smooth funnels vs.\ micro-ripple fragmentation:} Splitting fired $0.0$ times on \emph{Ackley-10D} and \emph{Rosenbrock-5D} ($p=0,2$), but degraded periodic \emph{Rastrigin-8D} ($14/20 \to 1/20$ at $p=0$; $11/20 \to 5/20$ at $p=1$) by fragmenting the smoothing window across local ripples.
+\end{enumerate}
+
+\begin{figure}[t]
+\centering
+\includejgofig{fig2_p_spectrum.pdf}{Left: Global success rate across the (f-h)+p exponent spectrum. Right: Eigenvector valley-splitting ablation on macro-multimodal vs. micro-rugged benchmarks.}
+\caption{Empirical validation of the $(f-h)_+^p$ spectrum over 20 seeds: (a) steep peak weighting ($p \ge 1$, CBO) resolves asymmetric deceptive basins whereas broad averaging ($p=0$, CE) performs best on micro-rugged Rastrigin; (b) eigenvector splitting resolves macro-multimodal symmetry (\emph{TwinPeaks}, \emph{Heat24}) while fragmenting periodic micro-ripples (\emph{Rastrigin}).}
+\label{fig:p_spectrum}
+\end{figure}
+
+% ==============================================================================
+\section{Suite B: Trained Float32 and 4-Bit Quantized Neural Surrogates}
+\label{sec:suite_b}
+% ==============================================================================
+
+We evaluate seven solvers on four 6D--12D engineering and scientific surrogates ($128 \times 3$ ReLU MLPs trained on Sobol points with $2.5\%$ target noise) in both Float32 and static symmetric per-tensor 4-bit post-training quantization (PTQ) regimes over 20 seeds ($T=40$, $N=4096$): \emph{Hartmann-6D} ($n_{\mathrm{tr}}=2500$, true max $3.3224$), \emph{HeatSources-8D} ($6000$, $1.000$), \emph{RobotArm-10D} ($8000$, $0.990$, 10-link obstacle-avoidance arm), and \emph{AntennaArray-12D} ($10000$, $0.9524$, 12-element phased array amplitude tapering maximizing broadside directivity with sidelobe suppression and interferer nulls at $26^\circ, 42^\circ$).
+
+\begin{table}[t]
+\caption{Fidelity of the surrogates optimized in Suite B (Tables~\ref{tab:surr_f32}--\ref{tab:surr_q4}) on $4{,}000$ validation points: $R^2$ and Spearman $\rho_S$ in Float32 and under static 4-bit PTQ, plus Pearson $r_P$ and the affine-corrected $R^2 = \max(r_P, 0)^2$ of the 4-bit models. Affine recalibration raises 4-bit $R^2$ by $+0.07$ (\emph{Hartmann}) to $+2.88$ (\emph{HeatSources}), but only to $0.28$--$0.29$ on \emph{HeatSources} and \emph{RobotArm}, so linear scale/offset drift (Remark~\ref{rem:affine}) explains only part of the 4-bit error on those two tasks.}
+\label{tab:fidelity}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{2}{c}{Float32} & \multicolumn{4}{c}{Static 4-bit PTQ} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-7}
+Benchmark & $R^2$ & $\rho_S$ & $R^2$ & $\rho_S$ & Aff-$R^2$ & $r_P$ \\
+\midrule
+Hartmann-6D ($d=6$) & 0.972 & 0.971 & 0.663 & 0.781 & 0.729 & 0.854 \\
+HeatSources-8D ($d=8$) & 0.805 & 0.893 & -2.603 & 0.506 & 0.275 & 0.525 \\
+RobotArm-10D ($d=10$) & 0.937 & 0.881 & -0.058 & 0.471 & 0.294 & 0.542 \\
+AntennaArray-12D ($d=12$) & 0.973 & 0.985 & 0.355 & 0.901 & 0.830 & 0.911 \\
+\botrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Suite B (Float32 $128\times 3$ ReLU surrogates): True objective $f_{\mathrm{true}}(x^*)$ (mean $\pm$ std over 20 seeds), Dem\v{s}ar task-level average rank ($N_{\mathrm{tasks}}=4$, Iman--Davenport $F_F = 3.79$, $p = 0.013$), and mean runtime. Superscripts show per-task Holm-adjusted Wilcoxon tests vs.\ \textsc{AMIO ($p=1$)} ($+$: AMIO better; $-$: competitor better; $^*p<0.05$, $^{**}p<0.01$, $^{***}p<0.001$). $^\dagger$Best true objective value among the surrogate's training designs: a reference that needs no optimizer (not ranked).}
+\label{tab:surr_f32}
+\scriptsize
+\setlength{\tabcolsep}{0.9pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & Hartmann & HeatSrc & RobotArm & Antenna & Task & \\
+Method & 6D & 8D & 10D & 12D & Rank & ms \\
+\midrule
+AMIO ($p=1$) & 3.022$\!\pm\!$0.089 & 0.877$\!\pm\!$0.033 & 0.962$\!\pm\!$0.007 & 0.875$\!\pm\!$0.041 & 2.50 & 193 \\
+AMIO-Rob & \textbf{3.115$\!\pm\!$0.039$^{-*}$} & 0.880$\!\pm\!$0.039 & \textbf{0.982$\!\pm\!$0.004$^{-***}$} & 0.851$\!\pm\!$0.007$^{+*}$ & \textbf{2.00} & 418 \\
+CE (10\%) & 3.001$\!\pm\!$0.136 & 0.867$\!\pm\!$0.017 & 0.962$\!\pm\!$0.001$^{+*}$ & 0.870$\!\pm\!$0.007 & 4.00 & 76 \\
+CBO & 3.099$\!\pm\!$0.024$^{-**}$ & 0.874$\!\pm\!$0.043 & 0.936$\!\pm\!$0.104 & \textbf{0.915$\!\pm\!$0.006$^{-**}$} & 2.75 & \textbf{40} \\
+CMA-ES & 2.919$\!\pm\!$0.000$^{+***}$ & 0.874$\!\pm\!$0.036 & 0.536$\!\pm\!$0.315$^{+***}$ & 0.786$\!\pm\!$0.027$^{+***}$ & 6.00 & 5110 \\
+Adam & 2.937$\!\pm\!$0.012$^{+*}$ & \textbf{0.896$\!\pm\!$0.028} & 0.207$\!\pm\!$0.134$^{+***}$ & 0.770$\!\pm\!$0.001$^{+***}$ & 5.25 & 274 \\
+Sobol & 2.979$\!\pm\!$0.085 & 0.865$\!\pm\!$0.042 & 0.737$\!\pm\!$0.188$^{+***}$ & 0.848$\!\pm\!$0.022 & 5.50 & 77 \\
+\midrule
+Train.\ best$^\dagger$ & 2.776 & 0.944 & 0.981 & 0.862 & -- & -- \\
+\botrule
+\end{tabular}\end{table}
+
+\begin{table}[t]
+\caption{Suite B (Static 4-bit PTQ $128\times 3$ ReLU surrogates): True objective $f_{\mathrm{true}}(x^*)$ (mean $\pm$ std over 20 seeds), Dem\v{s}ar task-level average rank ($N_{\mathrm{tasks}}=4$, $F_F = 9.00$, $p = 1.3 \times 10^{-4}$), and mean runtime. Significance markers and $^\dagger$ as in Table~\ref{tab:surr_f32}.}
+\label{tab:surr_q4}
+\scriptsize
+\setlength{\tabcolsep}{0.9pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & Hartmann & HeatSrc & RobotArm & Antenna & Task & \\
+Method & 6D & 8D & 10D & 12D & Rank & ms \\
+\midrule
+AMIO ($p=1$) & \textbf{2.993$\!\pm\!$0.243} & 0.715$\!\pm\!$0.092 & 0.821$\!\pm\!$0.131 & 0.891$\!\pm\!$0.028 & 2.75 & 262 \\
+AMIO-Rob & 2.832$\!\pm\!$0.081$^{+**}$ & 0.779$\!\pm\!$0.029 & 0.830$\!\pm\!$0.078 & 0.853$\!\pm\!$0.018$^{+**}$ & 3.00 & 397 \\
+CE (10\%) & 2.694$\!\pm\!$0.112$^{+**}$ & \textbf{0.808$\!\pm\!$0.015$^{-**}$} & \textbf{0.911$\!\pm\!$0.032} & \textbf{0.900$\!\pm\!$0.011} & \textbf{2.00} & 85 \\
+CBO & 2.900$\!\pm\!$0.283 & 0.726$\!\pm\!$0.081 & 0.785$\!\pm\!$0.164 & 0.893$\!\pm\!$0.024 & 2.75 & \textbf{52} \\
+CMA-ES & 2.795$\!\pm\!$0.313 & 0.705$\!\pm\!$0.085 & 0.713$\!\pm\!$0.193 & 0.868$\!\pm\!$0.025$^{+*}$ & 4.50 & 1415 \\
+Adam & 1.509$\!\pm\!$0.507$^{+***}$ & 0.656$\!\pm\!$0.127 & 0.438$\!\pm\!$0.279$^{+***}$ & 0.734$\!\pm\!$0.057$^{+***}$ & 6.75 & 454 \\
+Sobol & 2.687$\!\pm\!$0.412$^{+*}$ & 0.634$\!\pm\!$0.117$^{+*}$ & 0.609$\!\pm\!$0.257$^{+*}$ & 0.825$\!\pm\!$0.048$^{+***}$ & 6.25 & 96 \\
+\midrule
+Train.\ best$^\dagger$ & 2.776 & 0.944 & 0.981 & 0.862 & -- & -- \\
+\botrule
+\end{tabular}\end{table}
+
+Across all $N_{\mathrm{tasks}} = 8$ Suite B tasks (4 Float32 + 4 static 4-bit), the Dem\v{s}ar task-level Friedman test is significant ($\chi^2 = 27.05$, $p = 1.4 \times 10^{-4}$; Iman--Davenport $F_F = 9.04$, $p = 2.4 \times 10^{-6}$; Nemenyi $\mathrm{CD}_{0.05} = 3.19$). The four GPU-batched integral-moment solvers occupy the top four task-level ranks---namely \textsc{AMIO-Robust} ($2.50$), \textsc{AMIO ($p=1$)} ($2.63$), \textsc{CBO} ($2.75$), and \textsc{CE} ($3.00$)---compared with \textsc{CMA-ES} ($5.25$), \textsc{Sobol} ($5.88$), and \textsc{Adam} ($6.00$), with both \textsc{AMIO-Robust} and \textsc{AMIO ($p=1$)} clearing the Nemenyi critical difference against \textsc{Sobol} and \textsc{Adam}. Within the top four, pairwise rank gaps are small ($\le 0.50 \ll \mathrm{CD}_{0.05}$), reflecting complementary strengths: \textsc{AMIO-Robust} leads Float32 ($2.00$), while rank-invariant \textsc{CE} leads static 4-bit PTQ ($2.00$).
+
+Figure~\ref{fig:ood_frontier} illustrates the failure mechanism: on \emph{RobotArm-10D} Float32, \textsc{Adam} ($0.207$, $5.95/10$ walls, OOD $1.31\times$) and \textsc{CMA-ES} ($0.536$, $4.0/10$ walls) chase ReLU boundary extrapolation peaks ($\hat{f} \approx 1.30$), whereas \textsc{AMIO-Robust} reaches $0.982 \pm 0.004$ with $0.0$ boundary hits across all 20 seeds. On static 4-bit PTQ (Table~\ref{tab:surr_q4}), \textsc{Adam} degrades severely due to vanishing gradients (task rank $6.75$), while affine- and rank-invariant moment solvers exploit the surviving correlation documented in Table~\ref{tab:fidelity} (affine recalibration raises 4-bit $R^2$ on every task, by $+0.07$ to $+2.88$, but only to $0.28$--$0.29$ on \emph{HeatSources} and \emph{RobotArm}; $r_P \in [0.53, 0.91]$). GPU-batched population solvers also run $12\times$--$129\times$ (Float32) and $3.6\times$--$27\times$ (4-bit) faster than CPU-managed 6-start \textsc{CMA-ES}.
+
+The last row of Tables~\ref{tab:surr_f32}--\ref{tab:surr_q4} gives a reference that needs no optimizer: the best design already in the surrogate's training set. Most population solvers improve on it for \emph{Hartmann-6D} (all of them in Float32) and, except \textsc{AMIO-Robust}, for \emph{AntennaArray-12D} (by $0.01$--$0.05$), but no method improves on it for \emph{HeatSources-8D} ($0.944$), and on \emph{RobotArm-10D} ($0.981$) only \textsc{AMIO-Robust} matches it ($0.982$). On these two tasks the benefit of an OOD-robust optimizer is that it loses little relative to the data, rather than that it finds better designs than the data already contain.
+
+\begin{figure}[t]
+\centering
+\includejgofig{fig3_ood_frontier.pdf}{Left: Goodhart over-optimization scatter on RobotArm-10D (Float32). Right: GPU runtime vs. Dem\v{s}ar task-level Friedman rank across all 8 Suite B tasks.}
+\caption{Suite B diagnostics over 20 seeds: (a) on \emph{RobotArm-10D} Float32, higher surrogate scores $\hat{f}(x^*)$ found by \textsc{Adam} and \textsc{CMA-ES} correspond to boundary-pinned OOD failures, whereas \textsc{AMIO-Robust}, \textsc{AMIO ($p=1$)}, and \textsc{CE} stay concentrated near $f_{\mathrm{true}} \approx 0.96$--$0.98$ (and most \textsc{CBO} seeds do likewise, with a few lower-scoring outliers near $0.55$--$0.85$); the dotted line marks the best design already in the training set ($0.981$); (b) mean wall-clock runtime vs.\ Dem\v{s}ar task-level Friedman rank across all 8 Suite B tasks.}
+\label{fig:ood_frontier}
+\end{figure}
+
+% ==============================================================================
+\section{Stress Tests and Controls}
+\label{sec:stress}
+% ==============================================================================
+
+We next conduct five targeted suites (10 seeds each on CUDA) to test activation generality, local smoothing, network depth, dimensional scaling, exact and trust-region MILP, offline MBO, active boundary constraints, and sparse or top-censored training data.
+
+\subsection{Local Gaussian Smoothing vs.\ Global Moments Across ReLU, GELU, and Tanh}
+\label{sec:test1}
+
+To test whether \textsc{AMIO-Robust}'s OOD resilience is simply an effect of local Gaussian convolution $\bar{f}_\sigma(x)$---and whether boundary collapse extends beyond piecewise-linear ReLU to smooth \textsc{GELU} \cite{Hendrycks2016} and bounded \textsc{Tanh} networks---we compare all four integral-moment solvers against reparameterized \textsc{Smoothed-Adam} ($32$ MC perturbations/step at the identical $\sigma = r_{\min}/\sqrt{d}$ and $192$-sample ball selector as \textsc{AMIO-Robust}), antithetic \textsc{ZO-ES} \cite{Salimans2017} ($16$ pairs/step), and plain \textsc{Adam} across $N_{\mathrm{tasks}} = 18$ tasks ($3$ benchmarks $\times 3$ activations $\times 2$ precisions). Tanh MLPs were trained with Xavier initialization, centered inputs, target standardization, and mini-batch Adam (with affine transforms folded algebraically back into the $128\times 3$ architecture), yielding Float32 $R^2 \in [0.973, 0.992]$ and 4-bit $R^2 \in [0.571, 0.887]$.
+
+\begin{table}[t]
+\caption{Test 1 ($N_{\mathrm{tasks}} = 18$: \emph{Hartmann-6D}, \emph{RobotArm-10D}, \emph{AntennaArray-12D} $\times$ ReLU/GELU/Tanh $\times$ Float32/4-bit, 10 seeds): Dem\v{s}ar task-level Friedman average ranks (lower is better). Omnibus over all 18 tasks: $\chi^2 = 55.38$ ($p = 3.9 \times 10^{-10}$), Iman--Davenport $F_F = 17.89$ ($p = 4.5 \times 10^{-14}$), Nemenyi $\mathrm{CD}_{0.05} = 2.12$.}
+\label{tab:test1_acts}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Method & Float32 (9) & 4-bit (9) & ReLU (6) & GELU (6) & Tanh (6) & \textbf{All 18} \\
+\midrule
+CBO (aniso) & \textbf{2.33} & 2.89 & \textbf{2.00} & 3.17 & 2.67 & \textbf{2.61} \\
+AMIO-Robust & \textbf{2.33} & 3.33 & 2.83 & \textbf{2.67} & 3.00 & 2.83 \\
+CE (top-10\%) & 3.44 & \textbf{2.22} & 3.17 & \textbf{2.67} & 2.67 & 2.83 \\
+AMIO ($p=1$) & 2.89 & 2.89 & 3.17 & 3.17 & \textbf{2.33} & 2.89 \\
+\midrule
+ZO-ES (64-st) & 5.00 & 5.00 & 4.67 & 4.67 & 5.67 & 5.00 \\
+Smoothed-Adam & 6.00 & 5.33 & 5.50 & 5.83 & 5.67 & 5.67 \\
+Adam (64-st) & 6.00 & 6.33 & 6.67 & 5.83 & 6.00 & 6.17 \\
+\botrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:test1_acts} reveals a clear two-tier separation under Dem\v{s}ar's task-level test:
+\begin{enumerate}
+    \item \emph{All four integral-moment solvers form a statistically tied top group ($2.61\text{--}2.89$, pairwise differences $\le 0.28 \ll \mathrm{CD}_{0.05} = 2.12$),} and every one significantly outperforms \textsc{Smoothed-Adam} ($5.67$) and \textsc{Adam} ($6.17$) past $\mathrm{CD}_{0.05} = 2.12$; three of the four (\textsc{CBO}, \textsc{AMIO-Robust}, \textsc{CE}) also clear $\mathrm{CD}_{0.05}$ against \textsc{ZO-ES} ($5.00$).
+    \item \emph{Boundary collapse persists across ReLU, GELU, and smooth bounded Tanh:} On \emph{RobotArm-10D} [ReLU Float32], \textsc{Smoothed-Adam} ($0.476$, $5.9$ walls) and \textsc{ZO-ES} ($0.624$, $6.7$ walls) still drifted onto hypercube faces whereas \textsc{AMIO-Robust} reached $0.983$ ($0.0$ walls). On smooth, bounded \emph{RobotArm-10D} [Tanh Float32] ($R^2 = 0.984$), \textsc{Adam} ($0.262$, $6.4$ walls), \textsc{Smoothed-Adam} ($0.407$, $6.7$ walls), and \textsc{ZO-ES} ($0.452$, $7.3$ walls) still collapsed onto corners while all four integral-moment solvers achieved $0.979\text{--}0.989$.
+\end{enumerate}
+
+\subsection{Deeper Residual Networks (Depth 6 \& 8) and High-Dimensional Scaling (20D \& 32D)}
+\label{sec:test2}
+
+We next scale both depth and dimension (10 seeds): (i) 6- and 8-layer residual ReLU surrogates (\textsc{ResMLP-6}, \textsc{ResMLP-8}) on \emph{RobotArm-10D} and \emph{AntennaArray-12D} (Float32 and 4-bit), and (ii) 20D \emph{RobotArm-20D} ($n_{\mathrm{tr}}=15{,}000$, $T=65$) and 32D \emph{AntennaArray-32D} ($n_{\mathrm{tr}}=20{,}000$, $T=80$) comparing original rejection sampling (\textsc{AMIO-Reject}) against mirror-reflected \textsc{AMIO-Reflect}, $O(d)$ \textsc{AMIO-Diag}, and \textsc{AMIO-Robust}.
+
+\begin{table}[t]
+\caption{Test 2 (High-dimensional Float32 surrogates, $d=20$ and $d=32$, 10 seeds): True objective $f_{\mathrm{true}}(x^*)$, boundary hits, mean runtime, and descriptive 2-task mean rank. $^\dagger$As in Table~\ref{tab:surr_f32}.}
+\label{tab:test2_highdim}
+\scriptsize
+\setlength{\tabcolsep}{1.8pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{RobotArm-20D ($R^2=0.974$)} & \multicolumn{3}{c}{AntennaArray-32D ($R^2=0.938$)} & \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7}
+Method & $f_{\mathrm{true}}$ & Bnd & ms & $f_{\mathrm{true}}$ & Bnd & ms & Rank \\
+\midrule
+\textbf{AMIO-Diag ($O(d)$)} & \textbf{0.992$\!\pm\!$0.002} & 0.0 & 56.1 & \textbf{0.970$\!\pm\!$0.001} & 0.0 & \textbf{53.3} & \textbf{1.00} \\
+AMIO-Reflect (full) & 0.972$\!\pm\!$0.031 & 0.0 & 118.7 & 0.968$\!\pm\!$0.001 & 0.0 & 127.0 & 3.50 \\
+CBO (aniso) & 0.987$\!\pm\!$0.011 & 0.0 & \textbf{51.5} & 0.955$\!\pm\!$0.003 & 0.0 & 65.8 & 3.00 \\
+AMIO-Reject (orig) & 0.772$\!\pm\!$0.075 & 0.8 & 264.4 & 0.968$\!\pm\!$0.001 & 0.0 & 136.5 & 4.00 \\
+CE (Reflect) & 0.983$\!\pm\!$0.003 & 0.0 & 109.8 & 0.844$\!\pm\!$0.003 & 7.0 & 182.2 & 4.00 \\
+AMIO-Robust & 0.947$\!\pm\!$0.005 & 0.0 & 209.1 & 0.827$\!\pm\!$0.001 & 0.0 & 247.9 & 5.50 \\
+CMA-ES (4-st) & 0.553$\!\pm\!$0.229 & 10.5 & 2797.8 & 0.802$\!\pm\!$0.007 & 14.6 & 2401.0 & 7.00 \\
+ZO-ES (64-st) & 0.129$\!\pm\!$0.170 & 13.5 & 191.7 & 0.791$\!\pm\!$0.002 & 17.9 & 195.8 & 9.00 \\
+Adam (64-st) & 0.253$\!\pm\!$0.151 & 12.9 & 253.3 & 0.788$\!\pm\!$0.001 & 17.0 & 254.6 & 9.00 \\
+Smoothed-Adam & 0.138$\!\pm\!$0.074 & 14.7 & 379.7 & 0.789$\!\pm\!$0.001 & 19.4 & 354.9 & 9.00 \\
+\midrule
+Train.\ best$^\dagger$ & 0.992 & 0.0 & -- & 0.884 & 0.0 & -- & -- \\
+\botrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:test2_highdim} and Figure~\ref{fig:scaling_milp}(a) highlight three scaling observations:
+\begin{enumerate}
+    \item \emph{\textsc{AMIO-Diag} ranks first on both 20D and 32D Float32 surrogates:} Original rejection sampling (\textsc{AMIO-Reject}) lost $32\%$ of samples on \emph{RobotArm-20D} ($68\%$ acceptance, dropping to $0.772$). Switching to mirror reflection raised full-covariance \textsc{AMIO-Reflect} to $0.972$, while $O(d)$ \textsc{AMIO-Diag} achieved the top accuracy on both 20D ($0.992$, $0.0$ walls) and 32D ($0.970$, $0.0$ walls) in $53$--$56$\,ms---$45\times$--$50\times$ faster than CPU-managed 4-start \textsc{CMA-ES} ($2.4$--$2.8$\,s)---a clear gain over the best training design on 32D ($0.884$) but only a match on 20D ($0.992$)---while \textsc{CMA-ES}, \textsc{Adam}, \textsc{Smoothed-Adam}, and \textsc{ZO-ES} converged onto $10\text{--}19$ box walls.
+    \item \emph{Depth-6 and Depth-8 residual surrogates show the same ordering:} Across the $N_{\mathrm{tasks}}=8$ \textsc{ResMLP-6/8} tasks (Dem\v{s}ar $\chi^2 = 30.96$, $p = 6.3 \times 10^{-5}$; $F_F = 8.65$, $p = 7.1 \times 10^{-7}$; $\mathrm{CD}_{0.05} = 3.71$), the four integral-moment solvers occupy task ranks \#1--\#4 (\textsc{CBO}: $1.50$, \textsc{AMIO}: $3.00$, \textsc{AMIO-Robust}: $3.75$, \textsc{CE}: $4.00$) ahead of \textsc{ZO-ES} ($5.25$), \textsc{CMA-ES} ($5.38$), \textsc{Smoothed-Adam} ($5.75$), and \textsc{Adam} ($7.38$).
+    \item \emph{Empirical 4-bit PTQ fidelity boundary ($\rho_S \gtrsim 0.35$):} On deeper \textsc{ResMLP-6/8} and 20D--32D networks, naive per-tensor 4-bit quantization noise compounds across layers. Whenever moderate rank correlation survives (\emph{AntennaArray-12D} ResMLP-6/8: $\rho_S = 0.86, 0.83$; \emph{RobotArm-10D} ResMLP-6: $\rho_S = 0.36$), integral-moment solvers outperform \textsc{Adam} and \textsc{CMA-ES}. Once compounded noise drives $\rho_S < 0.25$ (\emph{RobotArm-10D} ResMLP-8: $\rho_S = -0.09$; \emph{AntennaArray-32D}: $\rho_S = 0.17$), rank inversion degrades every black-box optimizer, marking where per-channel quantization or quantization-aware training is necessary.
+\end{enumerate}
+
+\subsection{Exact Big-\texorpdfstring{$M$}{M} MILP Verification and Offline MBO with Ensemble LCB}
+\label{sec:test3}
+
+We next conduct two complementary checks: (i) \emph{Exact Big-$M$ MILP OTNN verification}, encoding compact $2 \times 32$ ReLU surrogates of \emph{Hartmann-6D}, \emph{RobotArm-10D}, and \emph{AntennaArray-12D} via tight Interval Bound Propagation and solving them to certified global optimality with HiGHS \cite{Huangfu2018} (forward-pass consistency $\le 1.3 \times 10^{-6}$); and (ii) \emph{Non-uniform and real-world offline MBO}, testing clustered top-$15\%$-censored \emph{RobotArm-10D} and \emph{AntennaArray-12D} plus the real \emph{Efron LARS Diabetes-10D} dataset \cite{Efron2004} (surrogates trained on the bottom-$75\%$ suboptimal split and evaluated with an ExtraTrees oracle fit on all records, maximizing \emph{negative} disease progression $-y$, i.e., searching for clinical profiles associated with lower predicted disease severity). We compare Box-Init vs.\ Data-Init and single-MLP vs.\ 5-MLP Deep Ensemble LCB ($\mu_{\mathrm{ens}} - 1.5\sigma_{\mathrm{ens}}$) \cite{Lakshminarayanan2017}.
+
+\begin{table}[t]
+\caption{Test 3 (Exact Big-$M$ MILP via HiGHS vs.\ GPU solvers on $2\times 32$ ReLU surrogates, 10 seeds): HiGHS certifies global optimality ($^*$) of the unconstrained surrogate $\hat{f}(x)$ on all three benchmarks, illustrating that unconstrained exact OTNN optimizes into OOD boundary artifacts. $^\dagger$As in Table~\ref{tab:surr_f32}.}
+\label{tab:test3_milp}
+\scriptsize
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Method & $f_{\mathrm{true}}$ & $\hat{f}(x^*)$ & Bnd & ms \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{(a) Hartmann-6D ($2\times 32$ ReLU, $R^2=0.953$)}} \\
+Exact-MILP$^*$ (HiGHS) & 2.782 & \textbf{3.195} & 1.0 & 3145 \\
+AMIO ($p=1$) & 2.839 & 3.176 & 0.8 & 127 \\
+AMIO-Robust & 3.033 & 3.078 & 0.0 & 344 \\
+CE (top-10\%) & 2.790 & 3.192 & 1.0 & 59 \\
+CBO (aniso) & \textbf{3.085} & 3.061 & 0.0 & \textbf{27} \\
+Smoothed-Adam & 2.771 & 3.092 & 2.0 & 245 \\
+Adam (64-st) & 2.788 & 3.183 & 1.1 & 213 \\
+Train.\ best$^\dagger$ & 2.776 & -- & 0.0 & -- \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{(b) RobotArm-10D ($2\times 32$ ReLU, $R^2=0.943$)}} \\
+Exact-MILP$^*$ (HiGHS) & 0.167 & \textbf{1.669} & 8.0 & 19389 \\
+AMIO ($p=1$) & \textbf{0.959} & 1.130 & 0.3 & 70 \\
+AMIO-Robust & 0.942 & 1.135 & 0.0 & 535 \\
+CE (top-10\%) & 0.933 & 1.194 & 0.0 & 72 \\
+CBO (aniso) & 0.948 & 1.067 & 0.1 & \textbf{29} \\
+Smoothed-Adam & 0.180 & 1.565 & 8.0 & 248 \\
+Adam (64-st) & 0.214 & 1.600 & 7.3 & 216 \\
+Train.\ best$^\dagger$ & 0.981 & -- & 0.0 & -- \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{(c) AntennaArray-12D ($2\times 32$ ReLU, $R^2=0.964$)}} \\
+Exact-MILP$^*$ (HiGHS) & 0.800 & \textbf{1.041} & 5.0 & 1549 \\
+AMIO ($p=1$) & 0.801 & 1.039 & 4.5 & 102 \\
+AMIO-Robust & 0.823 & 1.020 & 0.0 & 192 \\
+CE (top-10\%) & 0.835 & 1.014 & 0.3 & 62 \\
+CBO (aniso) & \textbf{0.858} & 0.996 & 0.5 & \textbf{29} \\
+Smoothed-Adam & 0.803 & 1.027 & 5.0 & 247 \\
+Adam (64-st) & 0.800 & 1.040 & 5.0 & 214 \\
+Train.\ best$^\dagger$ & 0.862 & -- & 0.0 & -- \\
+\botrule
+\end{tabular}\end{table}
+
+\begin{table}[t]
+\caption{Test 3 (Clustered and real \emph{Efron LARS Diabetes-10D} offline MBO, maximizing $-y$ on Diabetes, 10 seeds): True objective $f_{\mathrm{true}}(x^*)$, task-level rank across $N_{\mathrm{tasks}}=3$ tasks (omnibus $F_F=2.44$, $p=0.043$; with $\mathrm{CD}_{0.05}=8.72$ no pairwise difference is significant at $N_{\mathrm{tasks}}=3$), and mean runtime. Best observed training score $y_{\max}^{\mathrm{obs}}$ shown in headers.}
+\label{tab:test3_offline}
+\scriptsize
+\setlength{\tabcolsep}{1.9pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Method & RobotArm-10D & Antenna-12D & Diabetes ($-y$) & Task & Avg \\
+ & ($y_{\max}^{\mathrm{obs}}=0.157$) & ($y_{\max}^{\mathrm{obs}}=0.645$) & ($y_{\max}^{\mathrm{obs}}=0.806$) & Rank & ms \\
+\midrule
+\textbf{1MLP + CE (Data)} & 0.446$\!\pm\!$0.189 & 0.904$\!\pm\!$0.005 & \textbf{0.854$\!\pm\!$0.014} & \textbf{2.00} & 58 \\
+\textbf{5LCB + CBO (Data)} & \textbf{0.611$\!\pm\!$0.149} & \textbf{0.915$\!\pm\!$0.003} & 0.849$\!\pm\!$0.005 & 3.00 & 88 \\
+1MLP + AMIO (Data) & -0.041$\!\pm\!$0.031 & 0.890$\!\pm\!$0.039 & 0.852$\!\pm\!$0.000 & 5.00 & 118 \\
+1MLP + AMIO-Rob (Data) & 0.047$\!\pm\!$0.039 & 0.808$\!\pm\!$0.004 & 0.853$\!\pm\!$0.000 & 5.00 & 207 \\
+1MLP + AMIO (Box) & -0.059$\!\pm\!$0.001 & 0.829$\!\pm\!$0.058 & 0.852$\!\pm\!$0.001 & 6.00 & 133 \\
+1MLP + CBO (Data) & 0.428$\!\pm\!$0.114 & 0.890$\!\pm\!$0.012 & 0.827$\!\pm\!$0.027 & 6.33 & \textbf{28} \\
+5LCB + AMIO (Data) & -0.095$\!\pm\!$0.016 & 0.909$\!\pm\!$0.009 & 0.843$\!\pm\!$0.001 & 6.33 & 177 \\
+\midrule
+1MLP + Sm-Adam (Data) & -0.056$\!\pm\!$0.006 & 0.797$\!\pm\!$0.001 & 0.853$\!\pm\!$0.000 & 5.50 & 378 \\
+1MLP + Adam (Data) & -0.062$\!\pm\!$0.002 & 0.780$\!\pm\!$0.003 & 0.853$\!\pm\!$0.000 & 6.83 & 281 \\
+5LCB + Sm-Adam (Data) & -0.205$\!\pm\!$0.025 & 0.792$\!\pm\!$0.001 & 0.840$\!\pm\!$0.000 & 9.67 & 1547 \\
+5LCB + Adam (Data) & -0.215$\!\pm\!$0.100 & 0.778$\!\pm\!$0.001 & 0.841$\!\pm\!$0.000 & 10.33 & 1585 \\
+\botrule
+\end{tabular}
+\end{table}
+
+Tables~\ref{tab:test3_milp} and \ref{tab:test3_offline} and Figure~\ref{fig:scaling_milp}(b) show two key findings:
+\begin{enumerate}
+    \item \emph{Unconstrained exact MILP confirms that Goodhart collapse is a property of the unconstrained surrogate problem:} HiGHS solved all three $2\times 32$ ReLU networks to certified global optimality, and in every case the true global optimum of $\hat{f}$ yielded poor physical performance. No optimizer improves on the best training design for \emph{RobotArm-10D} ($0.981$) or \emph{AntennaArray-12D} ($0.862$) here, so this comparison measures how much each solver loses to OOD artifacts rather than a gain over the data. On \emph{RobotArm-10D}, the certified maximum of $\hat{f}$ sits on $8$ box walls ($\hat{f} = 1.669$, $f_{\mathrm{true}} = 0.167$) and required $19.4$\,s, whereas \textsc{AMIO ($p=1$)} recovered $f_{\mathrm{true}} = 0.959$ in $70$\,ms ($276\times$ faster) and \textsc{CBO} recovered $0.948$ in $29$\,ms ($661\times$ faster). As shown in Section~\ref{sec:controls}, augmenting MILP with an explicit trust region \cite{Maragno2025} substantially improves its physical quality, confirming that the failure lies in solving the \emph{unconstrained} OTNN formulation rather than in the MILP solver itself.
+    \item \emph{Offline MBO favors data-initialized \textsc{CE} and \textsc{5LCB + CBO}, while exposing a limitation of linear AMIO on clustered voids:} The two top-ranked configurations are integral-moment solvers, \textsc{1MLP + CE (Data)} ($2.00$) and \textsc{5LCB + CBO (Data)} ($3.00$), but the order below them mixes families: single-MLP \textsc{Smoothed-Adam} ($5.50$) ranks ahead of three AMIO and CBO configurations, while the two 5-MLP LCB gradient baselines rank last and still drift onto $5\text{--}8$ walls. With only $N_{\mathrm{tasks}}=3$, no pairwise difference is significant ($\mathrm{CD}_{0.05}=8.72$). \textsc{5LCB + CBO (Data)} reaches $0.611$ on clustered \emph{RobotArm-10D} ($+0.454$ above $y_{\max}^{\mathrm{obs}}$) and $0.915$ on \emph{AntennaArray-12D}, while \textsc{1MLP + CE (Data)} achieves $0.446$ and $0.904$ in $58$\,ms mean runtime and is best on Diabetes ($0.854$), where most methods cluster near $0.849\text{--}0.854$ because the ExtraTrees oracle is piecewise constant outside the data support. However, every \textsc{AMIO} variant stays below $y_{\max}^{\mathrm{obs}} = 0.157$ on clustered \emph{RobotArm-10D} ($-0.095$ to $0.047$).
+\end{enumerate}
+
+\begin{figure}[t]
+\centering
+\includejgofig{fig4_scaling_and_milp.pdf}{Left: High-dimensional Float32 scaling on 20D RobotArm and 32D AntennaArray. Right: Certified Exact Big-M MILP vs. GPU solvers on RobotArm-10D (2x32 ReLU).}
+\caption{Scaling and exact-OTNN tests (10 seeds): (a) in 20D--32D Float32 surrogates, mirror reflection and $O(d)$ diagonal moments (\textsc{AMIO-Diag}) achieve the highest accuracy on both benchmarks in $53$--$56$\,ms while \textsc{CMA-ES}, \textsc{Adam}, and \textsc{Smoothed-Adam} hit $10$--$19$ box walls; (b) on a $2\times 32$ ReLU surrogate of \emph{RobotArm-10D}, HiGHS certifies the exact unconstrained global maximum of $\hat{f}$ at an 8-wall corner ($19.4$\,s, $f_{\mathrm{true}} = 0.167$), whereas all four integral-moment solvers remain interior near $f_{\mathrm{true}} \approx 0.93$--$0.96$ in $29$--$535$\,ms.}
+\label{fig:scaling_milp}
+\end{figure}
+
+\subsection{Targeted Controls: Active Boundaries, Matched Budgets, In-Bounds Smoothing, Trust-Region MILP, and Offline Baselines}
+\label{sec:controls}
+
+To isolate potential confounds in our experimental setup, we run three additional 10-seed controls (A--C) and one surrogate-fidelity diagnostic (D):
+
+\begin{table}[t]
+\caption{Control B1: Suite A at matched budgets (about $61\text{k}$ evaluations for population solvers, a $60\text{k}$ cap for CMA-ES; 10 seeds): global successes per benchmark (thresholds as in Table~\ref{tab:suite_a}) and evaluations used per run. AMIO is $p=1$; CE is top-10\%. \emph{reflect}: the implementations of Section~\ref{sec:stress} (out-of-bounds draws mirror-reflected); \emph{T2 code}: the implementations of Table~\ref{tab:suite_a} (out-of-bounds draws rejected and not evaluated).}
+\label{tab:control_b}
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Method & BiFunnel & TwinPk & Heat24 & Rastr. & Ackley & Rosenb. & Evals \\
+\midrule
+AMIO, reflect & 5/10 & 0/10 & 2/10 & 1/10 & 0/10 & 0/10 & 61.4--61.5k \\
+AMIO Split, reflect & 5/10 & 10/10 & 10/10 & 0/10 & 0/10 & 0/10 & 61.4--61.5k \\
+AMIO, T2 code & 2/10 & 0/10 & 0/10 & 2/10 & 0/10 & 0/10 & 37.1--60.8k \\
+AMIO Split, T2 code & 2/10 & 10/10 & 10/10 & 0/10 & 0/10 & 0/10 & 57.3--61.0k \\
+CE, reflect & 0/10 & 6/10 & 9/10 & 1/10 & 10/10 & 0/10 & 61.5k \\
+CE, T2 code & 0/10 & 3/10 & 10/10 & 1/10 & 10/10 & 0/10 & 47.1--61.3k \\
+CBO & 10/10 & 10/10 & 10/10 & 0/10 & 10/10 & 0/10 & 61.5k \\
+CMA-ES, 6 starts & 3/10 & 10/10 & 10/10 & 0/10 & 10/10 & 10/10 & 8.0--51.5k \\
+IPOP-CMA-ES & 1/10 & 10/10 & 10/10 & 2/10 & 10/10 & 10/10 & 59.5--60.0k \\
+\botrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Control A: active boundary-optimum benchmarks (10 seeds; mean $\pm$ std; parentheses show mean boundary hits \texttt{Bnd}).}
+\label{tab:control_a}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Method & Exact truth & Float32 surrogate \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{(a) BoundaryTilt-8D} (4 active walls; surrogate $R^2=0.998$)} \\
+\midrule
+AMIO ($p=1$) & 0.9997$\pm$.0000 (4.0) & 0.9920$\pm$.0008 (4.0) \\
+AMIO-Diag & 0.9998$\pm$.0000 (4.0) & 0.9928$\pm$.0008 (4.0) \\
+AMIO-Robust & 0.9498$\pm$.0005 (0.0) & 0.9494$\pm$.0006 (0.0) \\
+CE (top-10\%) & 0.9151$\pm$.0088 (0.0) & 0.9078$\pm$.0081 (0.1) \\
+CBO (aniso) & 0.9806$\pm$.0100 (2.9) & 0.9570$\pm$.0231 (2.7) \\
+Sm-Adam (Refl) & 0.9956$\pm$.0028 (3.9) & \textbf{0.9944$\pm$.0039} (3.8) \\
+Adam (64-st) & \textbf{1.0000$\pm$.0000} (4.0) & 0.9884$\pm$.0010 (4.0) \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{(b) AntennaSat-12D} (4 active walls; surrogate $R^2=0.991$)} \\
+\midrule
+AMIO ($p=1$) & 1.0963$\pm$.0065 (0.0) & 1.0990$\pm$.0074 (0.0) \\
+AMIO-Diag & 1.1034$\pm$.0189 (0.0) & 1.1156$\pm$.0230 (0.8) \\
+AMIO-Robust & 1.1606$\pm$.0001 (0.0) & \textbf{1.1484$\pm$.0042} (0.0) \\
+CE (top-10\%) & 1.1589$\pm$.0010 (0.0) & 1.1440$\pm$.0022 (0.9) \\
+CBO (aniso) & 1.1222$\pm$.0076 (0.0) & 1.1038$\pm$.0041 (0.0) \\
+Sm-Adam (Refl) & 1.1636$\pm$.0005 (4.0) & 1.1438$\pm$.0012 (8.7) \\
+Adam (64-st) & \textbf{1.1672$\pm$.0000} (4.0) & 1.1431$\pm$.0001 (8.0) \\
+\botrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Controls C1 and C2 (10 seeds; mean $\pm$ std for GPU solvers; parentheses show mean boundary hits \texttt{Bnd}). (a) Trust-region exact MILP vs.\ unconstrained GPU solvers on $2\times 32$ ReLU surrogates trained separately from those of Table~\ref{tab:test3_milp}. (b) Offline baselines on separately trained offline surrogates (cf.\ Table~\ref{tab:test3_offline}). \emph{Best training point}: best true value among the training designs (no optimizer).}
+\label{tab:control_c}
+\scriptsize
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\multicolumn{5}{@{}l}{\textbf{(a) Control C1: trust-region MILP vs.\ GPU solvers}} \\
+\midrule
+Method & Hartmann-6D & RobotArm-10D & Antenna-12D & Mean ms \\
+\midrule
+MILP (Box $[0,1]^d$)$^*$ & 2.484 (2.0) & 0.097 (8.0) & 0.683 (6.0) & 10383 \\
+MILP (Data $Q_{05\text{--}95}$)$^*$ & 2.788 (0.0) & 0.321 (0.0) & 0.727 (0.0) & 9623 \\
+MILP (TR $r=0.25$)$^*$ & 2.485 (2.0) & 0.886 (2.0) & 0.812 (0.0) & 839 \\
+AMIO ($p=1$, no TR) & 2.490$\pm$.001 (2.0) & 0.600$\pm$.023 (3.5) & 0.796$\pm$.038 (0.2) & 146 \\
+AMIO-Robust (no TR) & \textbf{2.980$\pm$.024} (0.0) & 0.885$\pm$.087 (0.0) & 0.723$\pm$.008 (0.0) & 380 \\
+CBO (aniso, no TR) & 2.967$\pm$.097 (0.0) & 0.777$\pm$.186 (0.0) & \textbf{0.869$\pm$.012} (0.0) & 29 \\
+Best training point & 2.776 & \textbf{0.981} & 0.862 & -- \\
+\midrule[\heavyrulewidth]
+\multicolumn{5}{@{}l}{\textbf{(b) Control C2: offline baselines} (single MLP)} \\
+\midrule
+Method & RobotArm-10D & Antenna-12D & Diabetes ($-y$) & Mean ms \\
+\midrule
+CE (Data) & 0.435$\pm$.088 (0.2) & 0.895$\pm$.012 (0.0) & 0.875$\pm$.006 (1.6) & 62 \\
+CBO (Data) & 0.193$\pm$.082 (1.4) & \textbf{0.897$\pm$.010} (0.0) & 0.844$\pm$.019 (2.9) & 28 \\
+TR-Adam ($r=0.15$) & \textbf{0.499$\pm$.047} (0.5) & 0.831$\pm$.001 (1.0) & 0.859$\pm$.002 (4.0) & 402 \\
+CbAS-CE & -0.050$\pm$.002 (1.1) & 0.780$\pm$.001 (1.0) & 0.851$\pm$.005 (2.4) & 116 \\
+AMIO-NoInfl & -0.070$\pm$.004 (6.1) & 0.819$\pm$.017 (0.1) & \textbf{0.881$\pm$.000} (7.7) & 119 \\
+Adam (Data) & -0.081$\pm$.001 (8.0) & 0.763$\pm$.003 (5.0) & 0.855$\pm$.000 (10.0) & 286 \\
+Best training point & 0.157 & 0.645 & 0.806 & -- \\
+\botrule
+\end{tabular}
+\end{table}
+
+\begin{enumerate}
+    \item \emph{Active boundary-optimum control (Control A, Table~\ref{tab:control_a}):} Because interior-favoring methods naturally benefit on benchmarks with interior optima, we constructed two tasks whose true physical optimum sits on $4$ active box constraints with nonzero outward gradient: \emph{BoundaryTilt-8D} (max $1.000$ on $4$ faces) and \emph{AntennaSat-12D} (phased array with active amplifier saturation at $x_j = 1.0$). On \emph{BoundaryTilt-8D}, \textsc{AMIO ($p=1$)} and \textsc{AMIO-Diag} locate all $4.0/4$ active faces ($0.9997\text{--}0.9998$ on exact truth) and exceed \textsc{Adam} on the $R^2=0.998$ surrogate ($0.9920$--$0.9928$ vs.\ $0.9884$), although reflected \textsc{Smoothed-Adam} scores highest there ($0.9944$). By contrast, \textsc{AMIO-Robust} and reflected \textsc{CE} exhibit an expected inward bias ($0.0$ walls, costing $5\text{--}8.5\%$ on \emph{BoundaryTilt-8D}). On exact \emph{AntennaSat-12D}, no integral-moment solver reaches the four saturated walls: \textsc{AMIO ($p=1$)} scores lowest ($1.0963$, $0.0$ walls) and \textsc{AMIO-Diag} reaches $1.1034$, against $1.1672$ for \textsc{Adam} ($4.0$ walls). On the \emph{AntennaSat-12D} surrogate, \textsc{Adam} and reflected \textsc{Smoothed-Adam} overshoot onto $8.0\text{--}8.7$ walls ($4$ true plus $4\text{--}5$ spurious OOD walls), and \textsc{AMIO-Robust} ($1.1484 \pm 0.0042$, $0.0$ walls) slightly exceeds both gradient solvers ($1.1431\text{--}1.1438$), while \textsc{CE} ($1.1440 \pm 0.0022$) is indistinguishable from them.
+    \item \emph{Matched evaluation budgets and in-bounds local smoothing (Control B, Table~\ref{tab:control_b}):} We rerun Suite A at about $61\text{k}$ evaluations ($T=29$, $N=2048$) against two CMA-ES variants capped at $60\text{k}$: the 6-start CMA-ES of Table~\ref{tab:suite_a}, which stops early ($8.0\text{k}$--$51.5\text{k}$ evaluations), and IPOP-CMA-ES \cite{AugerHansen2005}, which restarts with a doubled population until the budget is spent ($59.5\text{k}$--$60.0\text{k}$). AMIO and CE run both as reflecting implementations and with the code of Table~\ref{tab:suite_a}, which rejects out-of-bounds draws and therefore evaluates fewer points ($37\text{k}$--$61\text{k}$). At this budget, \textsc{AMIO ($p=1$, Split)} still solves \emph{TwinPeaks-8D} and \emph{Heat24-8D} in $10/10$ runs with either implementation, as do both CMA-ES variants. \emph{BiFunnel-6D} is budget-sensitive: AMIO falls from $19/20$ at the full budget to $5/10$ (reflecting) or $2/10$ (Table~\ref{tab:suite_a} code), against $3/10$ for 6-start CMA-ES, $1/10$ for IPOP-CMA-ES, and $10/10$ for \textsc{CBO}. Using the full budget helps CMA-ES only on \emph{Rastrigin-8D} ($2/10$ vs.\ $0/10$), which no solver handles reliably at this budget (at most $2/10$; \textsc{CE} drops from $20/20$ at the full budget to $1/10$). CMA-ES keeps its lead on \emph{Rosenbrock-5D} ($10/10$, no population solver succeeds) and shares it with \textsc{CE} and \textsc{CBO} on \emph{Ackley-10D}. Second, testing \emph{mirror-reflected} and \emph{clamped} perturbations in \textsc{Smoothed-Adam} and \textsc{ZO-ES} on \emph{RobotArm-10D} (ReLU and Tanh Float32) confirms that in-bounds perturbations do \emph{not} prevent boundary collapse: reflected \textsc{Smoothed-Adam} scores $0.506$ ($5.2$ walls, ReLU) and $0.414$ ($5.9$ walls, Tanh), and reflected \textsc{ZO-ES} scores $0.553$ ($4.4$ walls) and $0.403$ ($6.5$ walls), whereas \textsc{AMIO-Robust}, \textsc{AMIO ($p=1$)}, and \textsc{CBO} achieve $0.895$--$0.977$ ($0.0$--$1.1$ walls).
+    \item \emph{Trust-region MILP and offline baselines (Control C, Table~\ref{tab:control_c}):} Control C1 uses a separately trained set of $2\times 32$ ReLU surrogates, so its values differ from Table~\ref{tab:test3_milp}. Trimming $5\%$ from each coordinate (\textsc{MILP Data $Q_{05\text{--}95}$}) fails to prevent OOD collapse on \emph{RobotArm-10D} ($0.321$). Constraining HiGHS to an $\ell_\infty$ trust region of radius $0.25$ around the best observed training point (\textsc{MILP TR $r=0.25$}) rescues \emph{RobotArm-10D} ($0.097 \to 0.886$) and accelerates HiGHS $19\times$ there ($27.3$\,s $\to 1.43$\,s), which makes \textsc{TR-MILP} competitive: no single unconstrained GPU solver beats it on all three tasks. \textsc{AMIO-Robust} matches it on \emph{RobotArm-10D} ($0.885$) and exceeds it on \emph{Hartmann-6D} ($2.980$ vs.\ $2.485$) but trails on \emph{Antenna-12D} ($0.723$ vs.\ $0.812$); \textsc{CBO} exceeds it on \emph{Antenna-12D} ($0.869$) but trails on \emph{RobotArm-10D} ($0.777$); and plain \textsc{AMIO ($p=1$)} is drawn to the boundary on these surrogates ($0.600$ with $3.5$ walls on \emph{RobotArm-10D}, $2.490$ with $2$ walls on \emph{Hartmann-6D}). Both robust approaches rely on a tuned length scale: $r_{\min}$ for \textsc{AMIO-Robust} and the trust radius for \textsc{TR-MILP}. The best training point itself ($0.981$) beats every method on \emph{RobotArm-10D}; on \emph{Hartmann-6D} it is exceeded by \textsc{AMIO-Robust}, \textsc{CBO}, and the data-box MILP, and on \emph{Antenna-12D} only by \textsc{CBO} ($0.869$ vs.\ $0.862$). In Control C2, again on separately trained offline surrogates, trust-region \textsc{TR-Adam ($r=0.15$)} is the best method on clustered \emph{RobotArm-10D} ($0.499$ vs.\ $0.435$ for \textsc{CE (Data)}), while \textsc{CE (Data)} and \textsc{CBO (Data)} lead on \emph{Antenna-12D} ($0.895$--$0.897$ vs.\ $0.831$) and \textsc{CE (Data)} beats \textsc{TR-Adam} on \emph{Diabetes} ($0.875$ vs.\ $0.859$). Gaussian-prior \textsc{CbAS-CE} falls below the best training point on clustered \emph{RobotArm-10D} ($-0.050$) and trails \textsc{CE (Data)} on all three tasks. Disabling covariance inflation and splitting in \textsc{AMIO} (\textsc{AMIO-NoInfl}) did \emph{not} cure off-manifold drift on clustered \emph{RobotArm-10D} ($-0.070$, $6.1$ walls), showing that linear height weighting $(f-h)_+$ itself chases extreme off-manifold surrogate ramps on sparse clusters. Its top \emph{Diabetes} score ($0.881$) comes from designs on $7.7$ of $10$ walls: the piecewise-constant ExtraTrees oracle extrapolates flatly beyond the data, so \emph{Diabetes} rewards rather than penalizes boundary designs and says little about OOD robustness.
+    \item \emph{Affine fidelity diagnostic (Control D, Table~\ref{tab:fidelity}):} For each static 4-bit surrogate, the Pearson correlation $r_P$ between its quantized predictions and the true objective at $4{,}000$ Sobol validation points gives $\max(r_P, 0)^2$, the $R^2$ attainable after an optimal affine recalibration of the surrogate output, which separates linear scale/offset drift (to which $(f-h)_+^p$ weighting is invariant, Remark~\ref{rem:affine}) from nonlinear distortion. Table~\ref{tab:fidelity} reports it for the surrogates optimized in Suite B. Repeating the diagnostic on one separately trained surrogate per benchmark confirms the pattern: affine recalibration again leaves 4-bit $R^2$ at $0.20$--$0.23$ on \emph{HeatSources} and \emph{RobotArm} and lifts \emph{Hartmann} and \emph{AntennaArray} to $0.76$--$0.82$. The size of the gain, however, varies between trained models ($+0.03$ to $+2.88$ across the two sets), and so does the 4-bit rank correlation: on \emph{RobotArm-10D}, $\rho_S$ is $0.47$ for the Suite B surrogate but $0.35$ for the separately trained one. The $\rho_S \gtrsim 0.35$ threshold of Section~\ref{sec:test2} is therefore a rough guide rather than a sharp boundary.
+\end{enumerate}
+
+\subsection{Sparse and Top-Censored Training Data (Test 5)}
+\label{sec:test5}
+
+On the dense Sobol training sets used so far, several surrogates are hard to improve on: the best design already in the training set matches or beats every optimizer on \emph{HeatSources-8D}, \emph{RobotArm-10D}, and the $2\times 32$ MILP surrogates (Tables~\ref{tab:surr_f32}--\ref{tab:test3_milp}). Test 5 asks whether the optimizers add value when the data are smaller and their best designs are missing. For \emph{Hartmann-6D}, \emph{RobotArm-10D}, and \emph{AntennaArray-12D}, we draw $\lceil n/(1-c) \rceil$ Sobol points, label them with the Suite B noise model, remove the top fraction $c$ by observed label (Design-Bench-style censoring \cite{Trabucco2022}), train the Suite B $128\times 3$ ReLU surrogate on the remaining $n$ points, and run the Suite B solvers with the Suite B settings (Table~\ref{tab:hyperparams}). The grid is $n \in \{300, 1000, 3000\}$ and $c \in \{0, 0.02, 0.10\}$, giving 27 cells, each with $3$ independently drawn training sets $\times$ $10$ optimizer seeds. The reference is the true value of the training design with the best observed label; a solver's \emph{gain} is its true value minus this reference.
+
+\begin{table}[t]
+\caption{Test 5 (sparse and top-censored training data; 27 cells, 3 training sets $\times$ 10 seeds each): Dem\v{s}ar task-level average ranks over all cells (Iman--Davenport $F_F = 17.67$, $p = 1.5\times 10^{-15}$, $\mathrm{CD}_{0.05} = 1.73$), over the 21 cells whose surrogates all reach validation $R^2 \ge 0.5$ ($F_F = 19.76$, $p = 6.1\times 10^{-16}$, $\mathrm{CD}_{0.05} = 1.97$), and per task; the number of cells in which the solver's mean beats the best training design; its median gain over that design in the 21 usable cells; and mean GPU runtime.}
+\label{tab:test5}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+ & \multicolumn{4}{c}{Average rank} & Beats & Median & \\
+\cmidrule(lr){2-5}
+Method & All 27 & $R^2 \ge 0.5$ & Hartmann & Antenna & data & gain & ms \\
+\midrule
+CBO (aniso) & \textbf{1.81} & \textbf{1.57} & 2.33 & \textbf{1.00} & 19/27 & +0.238 & 41 \\
+AMIO-Robust & 3.37 & 3.00 & \textbf{1.11} & 4.44 & 17/27 & +0.118 & 318 \\
+AMIO ($p=1$) & 3.56 & 3.81 & 4.00 & 2.89 & 15/27 & +0.147 & 188 \\
+CE (top-10\%) & 3.85 & 3.62 & 4.78 & 2.44 & 17/27 & +0.162 & 78 \\
+Sobol & 3.96 & 4.33 & 5.11 & 4.22 & 16/27 & +0.144 & 72 \\
+Adam (64-st) & 5.67 & 5.86 & 5.33 & 6.67 & 15/27 & +0.075 & 291 \\
+CMA-ES (6-st) & 5.78 & 5.81 & 5.33 & 6.33 & 15/27 & +0.087 & 7075 \\
+\botrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includejgofig{fig5_sparse_censored.pdf}{Test 5: gain over the best training design vs. training-set size, per task (rows) and censoring level (columns).}
+\caption{Test 5: mean gain over the best training design (dotted line at $0$) as a function of training-set size, for each task (rows) and censoring level (columns); each point averages 3 training sets $\times$ 10 seeds. Shaded regions mark cells whose surrogates have validation $R^2 < 0.5$.}
+\label{fig:test5}
+\end{figure}
+
+Table~\ref{tab:test5} and Figure~\ref{fig:test5} show four results:
+\begin{enumerate}
+    \item \emph{With censored data and an accurate surrogate, the optimizers beat the data.} In the 21 cells whose surrogates reach $R^2 \ge 0.5$, \textsc{CBO}'s mean beats the best training design in 19, \textsc{AMIO-Robust} and \textsc{CE} in 17, and \textsc{AMIO ($p=1$)} in 15. On \emph{Hartmann-6D}, removing the top $2$--$10\%$ leaves a best training design of only $0.67$--$1.56$ (true maximum $3.32$), and every solver gains $+1.15$ to $+2.12$.
+    \item \emph{\textsc{CBO} leads.} It ranks first overall ($1.81$) and in every \emph{AntennaArray-12D} cell, where it is also the only solver whose mean beats uncensored data at every $n$ ($+0.035$ to $+0.061$). Across the usable cells it beats \textsc{AMIO ($p=1$)} in $21/21$ (paired Wilcoxon $p = 9.5\times 10^{-7}$) and \textsc{CE} in $19/21$ ($p = 4.8\times 10^{-6}$); against \textsc{AMIO-Robust} it wins $13/21$ ($p = 0.06$, not significant). \textsc{AMIO-Robust} ranks second overall, first on \emph{Hartmann-6D} ($1.11$), beats \textsc{AMIO ($p=1$)} in $13/21$ usable cells ($p = 0.016$), and never touches a wall; its inward pull costs it slightly on uncensored \emph{AntennaArray-12D} ($-0.040$ to $+0.003$).
+    \item \emph{The ordering of Sections~\ref{sec:suite_b}--\ref{sec:test3} persists.} \textsc{AMIO-Robust} and \textsc{AMIO ($p=1$)} rank significantly ahead of \textsc{Adam} ($5.67$) and \textsc{CMA-ES} ($5.78$), which end on $4$--$8$ walls on \emph{AntennaArray-12D}. Plain Sobol search on the surrogate with the same evaluation budget ranks fifth ($3.96$), behind the four population solvers.
+    \item \emph{Sparse data the surrogate cannot fit defeats every solver.} \emph{RobotArm-10D} surrogates reach only $R^2 \in [-0.40, 0.32]$ at $n \le 1000$, and every solver falls below the best training design there. At $n = 3000$ ($R^2 \ge 0.51$) with $10\%$ censoring every solver but \textsc{AMIO ($p=1$)} beats it, \textsc{CBO} most strongly ($+0.38$, $29/30$ runs); with $2\%$ censoring no solver's mean does, \textsc{CBO} coming closest ($-0.001$, $18/30$ runs).
+\end{enumerate}
+
+% ==============================================================================
+\section{Limitations}
+\label{sec:limitations}
+% ==============================================================================
+
+Several limitations delimit the scope of our results and point to clear directions for future work:
+\begin{enumerate}
+    \item \emph{Interior bias on exact active-constraint problems:} As quantified in Control A (Table~\ref{tab:control_a}), enforcing a nonzero perturbation floor (\textsc{AMIO-Robust}) or using broad reflected \textsc{CE} induces an inward centroid shift ($\Theta(\sigma)$) that incurs an accuracy penalty ($5\text{--}8.5\%$ on \emph{BoundaryTilt-8D}) when the true optimum lies cleanly on box constraints and surrogate error is negligible. Standard \textsc{AMIO ($p=1$)} and \textsc{AMIO-Diag} (without $r_{\min} > 0$) avoid this penalty on \emph{BoundaryTilt-8D} but not on exact \emph{AntennaSat-12D}, where neither reaches the saturated walls ($1.0963$ and $1.1034$ vs.\ $1.1672$ for \textsc{Adam}).
+    \item \emph{Finite-sample convergence theory:} While Theorem~\ref{thm:convergence}, Proposition~\ref{prop:rate}, Proposition~\ref{prop:spectrum}, and Corollary~\ref{cor:gauss_fp} establish global convergence of the fixed-domain recurrence and exact fixed-point alignment under aligned Gaussian proposals, a global almost-sure convergence proof for finite-sample Algorithm~\ref{alg:amio} with EMA damping and branch splitting remains open.
+    \item \emph{Clustered offline datasets with severe voids:} On top-censored, heavily clustered \emph{RobotArm-10D} (Table~\ref{tab:test3_offline} and Control C2), linear excess-mass weighting $(f-h)_+$ was pulled off-manifold toward large OOD surrogate values even without covariance inflation, whereas rank-based \textsc{CE (Data)} and \textsc{5LCB + CBO (Data)} remained near the data support. Combining excess-mass updates with explicit density or trust-region constraints is needed in severely disconnected offline regimes.
+    \item \emph{Gains over the training data:} On \emph{HeatSources-8D}, Suite B \emph{RobotArm-10D}, and the $2\times 32$ \emph{RobotArm-10D} and \emph{AntennaArray-12D} surrogates, no optimizer improves meaningfully on the best design already present in the dense Sobol training set, so these tasks separate optimizers mainly by how much quality they lose to OOD artifacts. Test 5 (Section~\ref{sec:test5}) shows that optimizers do beat the data once its best designs are censored and the surrogate stays accurate, but not when the data are too sparse for the surrogate to fit (\emph{RobotArm-10D}, $n \le 1000$).
+    \item \emph{Micro-rugged fragmentation and deep 4-bit rank inversion:} Eigenvector valley splitting should be disabled on periodic micro-rugged landscapes such as \emph{Rastrigin}, where it fragments the global smoothing window. Likewise, on static per-tensor 4-bit surrogates, black-box recovery degrades once compounded quantization error reduces Spearman $\rho_S$ below $\approx 0.25$.
+\end{enumerate}
+
+% ==============================================================================
+\section{Conclusions}
+\label{sec:conclusion}
+% ==============================================================================
+
+We have presented an analytical and empirical study of Adaptive Moment Integral Optimization within the excess-mass kernel family $w_{t,p}(x) \propto (f(x) - h_t)_+^p$. On the theoretical side, the framework establishes global convergence of fixed-domain excess-mass integration to $\operatorname*{ess\,sup}_D f$, quantifies its $O(t^{-2/d})$ interior and $O(t^{-2/(d+k)})$ boundary rates, derives exact inverse-Hessian recovery across $p \ge 0$ under the uniform superlevel measure, shows that this alignment is preserved at aligned Gaussian fixed points, and formalizes eigenvector valley splitting and dimension-invariant spike attenuation.
+
+Empirically, our results support a nuanced, task-matched guide for practitioners optimizing over neural surrogates:
+\begin{itemize}
+    \item \emph{Moderate-dimensional Float32 surrogates ($d \le 12$, ReLU/GELU/Tanh):} Population integral-moment solvers (\textsc{AMIO-Robust}, \textsc{AMIO ($p=1$)}, \textsc{CBO}, \textsc{CE}) form a statistically tied top tier that significantly outperforms pointwise and locally smoothed gradient ascent in task-level tests and improves on zeroth-order search, \textsc{CMA-ES}, and unconstrained MILP on most tasks. Use \textsc{AMIO-Robust} when strict interior safety ($0.0$ boundary hits) is prioritized, or \textsc{CBO} when lowest latency ($\sim 30\text{--}55$\,ms) is needed. When the true optimum may lie on active box constraints, population solvers can stop short of the walls (Control A).
+    \item \emph{Higher-dimensional Float32 surrogates ($d = 20\text{--}32$):} Use mirror-reflected $O(d)$ \textsc{AMIO-Diag}, which ranked first on both 20D and 32D benchmarks in $53$--$56$\,ms with zero eigendecompositions.
+    \item \emph{Static 4-bit quantized surrogates:} Use rank- or affine-invariant moment solvers (\textsc{CE}, \textsc{AMIO ($p=1$)}, or \textsc{CBO}) whenever Spearman $\rho_S \gtrsim 0.35$ (a rough guide, since $\rho_S$ varies between retrainings; Control D), avoiding gradient and zeroth-order local ascent.
+    \item \emph{Macro-multimodal symmetric inverse design:} Enable modular eigenvector valley splitting across $p \in \{0, 1, 2\}$ (achieving $20/20$ on \emph{TwinPeaks} and \emph{Heat24}, preserved at matched $61\text{k}$ budgets), and disable it on periodic micro-rugged functions.
+    \item \emph{Clustered offline MBO:} Initialize on $X_{\mathrm{train}}$ and prefer rank-based \textsc{CE (Data)} or \textsc{5LCB + CBO (Data)} over linear excess-mass \textsc{AMIO} when large unpopulated voids exist inside $D$; a trust-region local search (\textsc{TR-Adam}) is a strong alternative on the most clustered task (Control C2).
+    \item \emph{Sparse or top-censored training data:} When the best designs are missing from the training set and the surrogate remains accurate, population solvers find designs better than any in the data. \textsc{CBO} is the most reliable and fastest choice there (Test 5), with \textsc{AMIO-Robust} second and best on \emph{Hartmann-6D}; no solver helps when the surrogate cannot fit the data.
+\end{itemize}
+
+\backmatter
+
+\section*{Declarations}
+
+\begin{itemize}
+    \item \textbf{Funding:} The author declares that no funds, grants, or other support were received during the preparation of this manuscript.
+    \item \textbf{Competing interests:} The author has no relevant financial or non-financial interests to disclose.
+    \item \textbf{Ethics approval and consent to participate:} Not applicable.
+    \item \textbf{Data availability:} All raw experimental datasets (JSON logs for Suites A and B, Tests 1--3 and 5, and Controls A--D) and figure-generation assets are publicly available at \url{https://github.com/ecoiras/amio-otnn} and will be permanently archived with a Zenodo DOI upon acceptance.
+    \item \textbf{Code availability:} Complete Python/PyTorch source code reproducing all benchmarks, statistical tests, and vector figures is publicly available under the MIT License at \url{https://github.com/ecoiras/amio-otnn}.
+    \item \textbf{Author contribution:} Enrique Coiras conceived the study, developed the theoretical framework, implemented and ran all experiments, analyzed the results, and wrote the manuscript.
+\end{itemize}
+
+\bibliography{references}
+
+\end{document}

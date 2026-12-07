@@ -1,0 +1,96 @@
+{
+  "environment": {
+    "device": "cuda",
+    "torch": "2.11.0+cu128",
+    "cuda": "12.8",
+    "gpu": "NVIDIA RTX A2000 12GB",
+    "python": "3.14.3"
+  },
+  "validation": "4000 scrambled Sobol points, seed 999 (as check_p0_split_and_spearman.py)",
+  "tasks": {
+    "Hartmann-6D": {
+      "d": 6,
+      "n_train": 2500,
+      "float32": {
+        "r2": 0.9720382690429688,
+        "pearson": 0.9859522581100464,
+        "spearman": 0.970857888491118,
+        "affine_r2": 0.9721018552722995
+      },
+      "q4": {
+        "r2": 0.6627710461616516,
+        "pearson": 0.8536623120307922,
+        "spearman": 0.7806056411564757,
+        "affine_r2": 0.7287393429817577
+      },
+      "rebuild_check": {
+        "f32_r2_heldout_rebuilt": 0.9705129906379266,
+        "f32_r2_heldout_logged": 0.9705129906379266,
+        "matches_logged": true
+      }
+    },
+    "HeatSources-8D": {
+      "d": 8,
+      "n_train": 6000,
+      "float32": {
+        "r2": 0.8052570819854736,
+        "pearson": 0.8974490761756897,
+        "spearman": 0.892805326092183,
+        "affine_r2": 0.8054148443285989
+      },
+      "q4": {
+        "r2": -2.6031181812286377,
+        "pearson": 0.5248020887374878,
+        "spearman": 0.506115046220868,
+        "affine_r2": 0.27541723234323
+      },
+      "rebuild_check": {
+        "f32_r2_heldout_rebuilt": 0.7910578632984195,
+        "f32_r2_heldout_logged": 0.7910578632984195,
+        "matches_logged": true
+      }
+    },
+    "RobotArm-10D": {
+      "d": 10,
+      "n_train": 8000,
+      "float32": {
+        "r2": 0.9372544288635254,
+        "pearson": 0.9681464433670044,
+        "spearman": 0.8805188571574284,
+        "affine_r2": 0.9373075358041802
+      },
+      "q4": {
+        "r2": -0.057544589042663574,
+        "pearson": 0.5424149036407471,
+        "spearman": 0.47106680144581403,
+        "affine_r2": 0.29421392769160093
+      },
+      "rebuild_check": {
+        "f32_r2_heldout_rebuilt": 0.9490305261126383,
+        "f32_r2_heldout_logged": 0.9490305261126383,
+        "matches_logged": true
+      }
+    },
+    "AntennaArray-12D": {
+      "d": 12,
+      "n_train": 10000,
+      "float32": {
+        "r2": 0.9732330441474915,
+        "pearson": 0.9865358471870422,
+        "spearman": 0.9846402478525154,
+        "affine_r2": 0.9732529777850552
+      },
+      "q4": {
+        "r2": 0.35506874322891235,
+        "pearson": 0.9111065864562988,
+        "spearman": 0.9005780709540963,
+        "affine_r2": 0.8301152118840491
+      },
+      "rebuild_check": {
+        "f32_r2_heldout_rebuilt": 0.9726171214850379,
+        "f32_r2_heldout_logged": 0.9726171214850379,
+        "matches_logged": true
+      }
+    }
+  }
+}
