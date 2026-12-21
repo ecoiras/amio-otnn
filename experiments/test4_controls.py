@@ -1035,20 +1035,20 @@ def make_hartmann_6d(device):
 
 
 def make_heat_sources_8d(device):
-    g1d = torch.linspace(0.05, 0.95, 12, device=device)
+    g1d = torch.linspace(0.1, 0.9, 10, device=device)
     gx, gy = torch.meshgrid(g1d, g1d, indexing="ij")
-    grid = torch.stack([gx.reshape(-1), gy.reshape(-1)], dim=-1)  # (144, 2)
-    true_src = torch.tensor([[0.22, 0.28], [0.78, 0.25], [0.26, 0.76], [0.74, 0.78]], device=device)
-    sigma2 = 2.0 * 0.16 ** 2
+    grid = torch.stack([gx.reshape(-1), gy.reshape(-1)], dim=-1)  # (100, 2), matching Suite A/B
+    true_src = torch.tensor([[0.22, 0.28], [0.78, 0.25], [0.30, 0.76], [0.74, 0.72]], device=device)
+    ell2 = 2.0 * (0.22 ** 2)
     with torch.no_grad():
-        target = torch.exp(-((grid[:, None, :] - true_src[None, :, :]) ** 2).sum(dim=-1) / sigma2).sum(dim=-1)
+        target = torch.exp(-((grid[:, None, :] - true_src[None, :, :]) ** 2).sum(dim=-1) / ell2).sum(dim=-1)
 
     def f(X):
         src = X.reshape(-1, 4, 2)
         diff = grid[None, :, None, :] - src[:, None, :, :]
-        field = torch.exp(-(diff ** 2).sum(dim=-1) / sigma2).sum(dim=-1)
+        field = torch.exp(-(diff ** 2).sum(dim=-1) / ell2).sum(dim=-1)
         mse = ((field - target[None, :]) ** 2).mean(dim=-1)
-        return torch.exp(-mse / 0.18)
+        return torch.exp(-2.5 * mse)
     return f
 
 
@@ -1234,11 +1234,11 @@ def run_control_b(device: torch.device, seeds: List[int], b_cmaes: str = "both",
         )
 
     def f_twinpeaks(X):
-        c1 = torch.full((8,), 0.25, device=device)
-        c2 = torch.full((8,), 0.75, device=device)
+        c1 = torch.full((8,), 0.28, device=device)
+        c2 = torch.full((8,), 0.72, device=device)
         return torch.maximum(
-            torch.exp(-((X - c1) ** 2).sum(dim=-1) / (2 * 0.16 ** 2)),
-            torch.exp(-((X - c2) ** 2).sum(dim=-1) / (2 * 0.16 ** 2)),
+            torch.exp(-((X - c1) ** 2).mean(dim=-1) / (2.0 * 0.14 ** 2)),
+            torch.exp(-((X - c2) ** 2).mean(dim=-1) / (2.0 * 0.14 ** 2)),
         )
 
     def f_rastrigin(X):
@@ -1258,12 +1258,12 @@ def run_control_b(device: torch.device, seeds: List[int], b_cmaes: str = "both",
         return -torch.sum(100.0 * (Z[:, 1:] - Z[:, :-1] ** 2) ** 2 + (1.0 - Z[:, :-1]) ** 2, dim=-1)
 
     suite_a_specs = [
-        ("BiFunnel-6D",   6, f_bifunnel,  torch.zeros(6, device=device),  torch.ones(6, device=device), 0.95),
+        ("BiFunnel-6D",   6, f_bifunnel,  torch.zeros(6, device=device),  torch.ones(6, device=device), 0.90),
         ("TwinPeaks-8D",  8, f_twinpeaks, torch.zeros(8, device=device),  torch.ones(8, device=device), 0.95),
-        ("Heat24-8D",     8, make_heat_sources_8d(device), torch.zeros(8, device=device), torch.ones(8, device=device), 0.95),
+        ("Heat24-8D",     8, make_heat_sources_8d(device), torch.zeros(8, device=device), torch.ones(8, device=device), 0.97),
         ("Rastrigin-8D",  8, f_rastrigin, torch.full((8,), -5.12, device=device), torch.full((8,), 5.12, device=device), -0.50),
         ("Ackley-10D",   10, f_ackley,    torch.full((10,), -5.0, device=device), torch.full((10,), 5.0, device=device), -0.50),
-        ("Rosenbrock-5D", 5, f_rosenbrock,torch.full((5,), -2.0, device=device),  torch.full((5,), 2.0, device=device), -0.05),
+        ("Rosenbrock-5D", 5, f_rosenbrock,torch.full((5,), -2.0, device=device),  torch.full((5,), 2.0, device=device), -0.10),
     ]
 
     b1_methods = []
@@ -1687,9 +1687,15 @@ def run_control_e_demsar(search_dirs: List[str]) -> Dict:
         mat_18 = np.array([[np.mean(merged[tk]["methods"][m]["true"]) for m in methods] for tk in merged])
         mat_f32 = np.array([[np.mean(merged[tk]["methods"][m]["true"]) for m in methods] for tk in merged if merged[tk]["regime"] == "Float32"])
         mat_q4 = np.array([[np.mean(merged[tk]["methods"][m]["true"]) for m in methods] for tk in merged if merged[tk]["regime"] == "4bit"])
+        mat_relu = np.array([[np.mean(merged[tk]["methods"][m]["true"]) for m in methods] for tk in merged if merged[tk]["activation"] == "relu"])
+        mat_gelu = np.array([[np.mean(merged[tk]["methods"][m]["true"]) for m in methods] for tk in merged if merged[tk]["activation"] == "gelu"])
+        mat_tanh = np.array([[np.mean(merged[tk]["methods"][m]["true"]) for m in methods] for tk in merged if merged[tk]["activation"] == "tanh"])
         out["Test1_All18"] = demsar_friedman_table(mat_18, methods, "Test 1 All (18 tasks)")
         out["Test1_F32_9"] = demsar_friedman_table(mat_f32, methods, "Test 1 Float32 (9 tasks)")
         out["Test1_4bit_9"] = demsar_friedman_table(mat_q4, methods, "Test 1 4-bit (9 tasks)")
+        out["Test1_ReLU_6"] = demsar_friedman_table(mat_relu, methods, "Test 1 ReLU (6 tasks)")
+        out["Test1_GELU_6"] = demsar_friedman_table(mat_gelu, methods, "Test 1 GELU (6 tasks)")
+        out["Test1_Tanh_6"] = demsar_friedman_table(mat_tanh, methods, "Test 1 Tanh (6 tasks)")
 
     # 3. Test 2 Part A (Depth 6 & 8: 8 tasks)
     t2 = load_json("test2_depth_and_highdim.json")

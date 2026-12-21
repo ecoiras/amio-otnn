@@ -2,7 +2,7 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24930640.svg)](https://doi.org/10.5281/zenodo.24930640)
 
-Code, raw experimental logs, figures, and manuscript source for:
+Code, raw experimental logs, figures, and manuscript source (prepared for *Optimization and Engineering*) for:
 
 > **Adaptive Moment Integral Optimization: An Excess-Mass Framework for Global Optimization over Trained and Quantized Neural Surrogates**
 > Enrique Coiras, European Union Satellite Centre (2026)
@@ -22,7 +22,7 @@ $$
 w_{t,p}(x) \propto (f(x) - h_t)_+^p, \qquad p \ge 0,
 $$
 
-which connects Zheng's integral level-set optimization and full-covariance Cross-Entropy ($p = 0$), linear excess-mass AMIO ($p = 1$), and the Boltzmann weighting of Consensus-Based Optimization ($p \to \infty$). The paper proves convergence of the fixed-domain excess-mass recurrence, derives its interior and boundary rates, gives the closed-form moments of the family on quadratics, and introduces modular eigenvector valley splitting, a scale-regularized robust mode (`AMIO-Robust`), mirror reflection, and an $O(d)$ diagonal variant (`AMIO-Diag`).
+which connects Zheng's integral level-set optimization and full-covariance Cross-Entropy ($p = 0$), linear excess-mass AMIO ($p = 1$), and the Boltzmann weighting of Consensus-Based Optimization ($p \to \infty$). Relating the fixed-domain excess-mass recurrence to classical optimal stopping, the paper establishes its interior and upper-semicontinuous boundary convergence rates, derives the closed-form moments of the family on quadratics, and evaluates modular eigenvector valley splitting, a scale-regularized robust mode (`AMIO-Robust`), mirror reflection, and an $O(d)$ diagonal variant (`AMIO-Diag`) alongside `CE` and anisotropic `CBO`.
 
 Population methods that move to the centroid of an in-bounds sample cloud are pulled back from the box walls by a $\Theta(\sigma)$ inward shift; local Gaussian smoothing of a gradient (`Smoothed-Adam`, `ZO-ES`) is not, because smoothing a linear boundary ramp leaves its slope unchanged.
 
@@ -36,17 +36,17 @@ Statistics are Demšar (2006) task-level tests: Friedman ranks on per-task means
 | :--- | :--- | :--- |
 | **Suite A** (20 seeds) | 6 classical and multimodal benchmarks, $d = 5$–$10$ | Height weighting ($p \ge 1$) solves the asymmetric deceptive funnel; eigenvector splitting lifts every $p \in \{0, 1, 2\}$ from 0/20 to 20/20 on *TwinPeaks-8D* and *Heat24-8D*. CE wins *Rastrigin-8D*; CMA-ES wins *Ackley-10D* and *Rosenbrock-5D*. |
 | **Suite B** (20 seeds) | 4 engineering surrogates, $d = 6$–$12$, Float32 and 4-bit | Over 8 tasks ($\chi^2 = 27.05$, $p = 1.4 \times 10^{-4}$), AMIO-Robust (2.50), AMIO (2.63), CBO (2.75), and CE (3.00) form a statistically tied top group ahead of CMA-ES (5.25), Sobol (5.88), and Adam (6.00). |
-| **Test 1** (10 seeds) | 18 tasks: ReLU / GELU / Tanh × Float32 / 4-bit | The four integral-moment solvers tie (2.61–2.89) and all are significantly better than Smoothed-Adam (5.67) and Adam (6.17) (CD = 2.12). |
+| **Test 1** (10 seeds) | 18 tasks: ReLU / GELU / Tanh × Float32 / 4-bit | The four integral-moment and consensus solvers tie (2.61–2.89; CBO leads overall at 2.61 and CE leads 4-bit at 2.11) and all are significantly better than Smoothed-Adam (5.67) and Adam (6.17) (CD = 2.12). |
 | **Test 2** (10 seeds) | Depth-6/8 residual nets; 20D and 32D Float32 | `AMIO-Diag` is best on both *RobotArm-20D* (0.992) and *AntennaArray-32D* (0.970) in about 55 ms. |
 | **Test 3** (10 seeds) | Offline model-based optimization; exact Big-M MILP | HiGHS certifies the unconstrained surrogate maximum of *RobotArm-10D* at an 8-wall corner with $f_{\mathrm{true}} = 0.167$. Offline, data-initialized CE and ensemble-LCB CBO do best; AMIO fails on the most clustered task. |
 | **Test 4** (10 seeds) | Controls A–E | Interior bias on true boundary optima (A), matched budgets and in-bounds smoothing (B), trust-region MILP and offline baselines (C), 4-bit affine-fidelity diagnostic (D), task-level statistics (E). |
-| **Test 5** (3 training sets × 10 seeds) | Sparse and top-censored training data; Hartmann-6D, RobotArm-10D, AntennaArray-12D | With the best designs censored and an accurate surrogate, the population solvers beat the best training design; CBO leads (rank 1.81 over 27 cells; beats the data in 19 of the 21 cells with surrogate $R^2 \ge 0.5$), AMIO-Robust is second and first on Hartmann-6D. No solver beats data the surrogate cannot fit. |
+| **Test 5** (3 training sets × 10 seeds) | Sparse and top-censored training data; Hartmann-6D, RobotArm-10D, AntennaArray-12D | With the best designs censored and an accurate surrogate, the population solvers beat the best training design; CBO leads (rank 1.81 over 27 cells; beats the data in 19/27 cells, all within the 21 cells with surrogate $R^2 \ge 0.5$), AMIO-Robust is second overall and first on Hartmann-6D. No solver beats data the surrogate cannot fit. |
 
 **Important caveat — the best training design.** On several surrogate tasks, simply returning the best design already in the surrogate's (dense, Sobol) training set matches or beats every optimizer: *HeatSources-8D* (0.944, not reached by any method), *RobotArm-10D* (0.981, tied only by AMIO-Robust in Suite B), and the $2 \times 32$ MILP surrogates. There the benchmarks measure how much quality each optimizer *loses* to OOD artifacts rather than its ability to find better designs. `AMIO-Diag` on *AntennaArray-32D* is a clear exception (0.970 vs. 0.884). See `results/best_training_point.json`.
 
 **Timing.** Population solvers run as GPU batches; CMA-ES uses the CPU ask/tell library with GPU-batched evaluation, and the MILPs run on CPU. Reported speedups therefore compare GPU vectorization with sequential CPU loops, not with a GPU-native CMA-ES.
 
-**Computing environment.** All experiments in the paper come from one run of the full pipeline (`run_all_experiments.bat`) on an NVIDIA RTX A2000 12GB (PyTorch 2.11.0, CUDA 12.8, Python 3.14; exact packages in `results/pip-freeze-a2000.txt`). Rerunning on the same machine reproduces most results bit-for-bit; CMA-ES on neural surrogates and a few surrogate trainings differ between runs, most likely because of non-deterministic GPU kernels or updated library versions. Each JSON log records its GPU, PyTorch, CUDA and Python versions (`experiments/run_env.py`).
+**Computing environment.** All timing and primary benchmark experiments in the paper come from one run of the full pipeline (`run_all_experiments.bat`) on an NVIDIA RTX A2000 12GB (PyTorch 2.11.0, CUDA 12.8, Python 3.14; exact packages in `results/pip-freeze-a2000.txt`), while Test 4 Controls B and D (which report only evaluation counts, success rates, and validation correlations) were re-executed with unified benchmark definitions matching Suites A–B. Rerunning on the same machine reproduces most results bit-for-bit; CMA-ES on neural surrogates and a few surrogate trainings differ between runs, most likely because of non-deterministic GPU kernels or updated library versions. Each JSON log records its GPU, PyTorch, CUDA and Python versions (`experiments/run_env.py`).
 
 ---
 

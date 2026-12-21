@@ -6,6 +6,7 @@ Usage:  python figures/make_tables_controls_fidelity.py  ->  results/tables_cont
 import json
 import statistics as st
 from pathlib import Path
+import numpy as np
 
 RES = Path(__file__).resolve().parent.parent / "results"
 
@@ -16,7 +17,7 @@ def load(name):
 
 def mean_sd(x):
     if isinstance(x, list):
-        return st.mean(x), (st.stdev(x) if len(x) > 1 else 0.0)
+        return float(np.mean(x)), (float(np.std(x)) if len(x) > 1 else 0.0)
     return float(x), None
 
 
@@ -125,8 +126,8 @@ def controls_c2():
 def controls_b1():
     """Control B1 (matched ~60k budgets on Suite A): successes out of 10 per benchmark, plus evaluations used."""
     B = load("test4_controls.json")["control_b_fairness"]["matched_budget_suite_a"]
-    thr = {"BiFunnel-6D": 0.95, "TwinPeaks-8D": 0.95, "Heat24-8D": 0.95,
-           "Rastrigin-8D": -0.50, "Ackley-10D": -0.50, "Rosenbrock-5D": -0.05}
+    thr = {"BiFunnel-6D": 0.90, "TwinPeaks-8D": 0.95, "Heat24-8D": 0.97,
+           "Rastrigin-8D": -0.50, "Ackley-10D": -0.50, "Rosenbrock-5D": -0.10}
     order = [("AMIO (p=1, 61k)", r"AMIO, reflect"),
              ("AMIO (p=1,Split,61k)", r"AMIO Split, reflect"),
              ("AMIO (p=1, 61k) [Table 2 code, reject]", r"AMIO, T2 code"),
