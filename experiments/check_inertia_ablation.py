@@ -379,7 +379,7 @@ def main():
     parser = argparse.ArgumentParser(description="AMIO h-Inertia & Centroid Momentum Ablation")
     parser.add_argument("--seeds", type=int, default=10, help="Seeds per benchmark (default: 10)")
     parser.add_argument("--quick", action="store_true", help="Fast 3-seed smoke test")
-    parser.add_argument("--outdir", type=str, default="jgo_results", help="Output folder")
+    parser.add_argument("--outdir", type=str, default="results", help="Output folder")
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")

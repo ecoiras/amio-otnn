@@ -38,7 +38,7 @@ call :stamp "Run started"
 
 if %START% LEQ 1 (
     call :begin 1 "Suites A and B, 20 seeds"
-    python experiments\jgo_phase1_experiments.py --seeds 20 --outdir results > results\logs\step_01_suites_a_b.log 2>&1
+    python experiments\phase1_experiments.py --seeds 20 --outdir results > results\logs\step_01_suites_a_b.log 2>&1
     if errorlevel 1 goto :failed
     call :done 1
 )
@@ -46,8 +46,6 @@ if %START% LEQ 1 (
 if %START% LEQ 2 (
     call :begin 2 "Splitting check and Suite B fidelity"
     python experiments\check_p0_split_and_spearman.py > results\logs\step_02_p0_split_spearman.log 2>&1
-    if errorlevel 1 goto :failed
-    copy /Y "jgo_results\p0_split_and_spearman.json" "results\p0_split_and_spearman.json" > nul
     if errorlevel 1 goto :failed
     call :done 2
 )

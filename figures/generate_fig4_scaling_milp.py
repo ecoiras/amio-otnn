@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generate Figure 4 for the JGO Manuscript:
+Generate Figure 4 for the AMIO Manuscript:
   Panel (a): High-Dimensional Float32 Scaling (RobotArm-20D & AntennaArray-32D)
              showing AMIO-Diag (rank #1) vs. rejection collapse (AMIO-Reject),
              CBO, CE, CMA-ES, Adam, and Smoothed-Adam.
@@ -20,7 +20,7 @@ MILP time and value) is computed from the two JSON logs.
 
 Usage:
   python generate_fig4_scaling_milp.py
-  python generate_fig4_scaling_milp.py --outdir jgo_results --png
+  python generate_fig4_scaling_milp.py --outdir results --png
 """
 
 import argparse
@@ -279,7 +279,7 @@ def build_fig4(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate Figure 4 (High-D Scaling & Exact MILP)")
-    parser.add_argument("--outdir", type=str, default="jgo_results", help="Directory containing JSON files and output PDF")
+    parser.add_argument("--outdir", type=str, default="results", help="Directory containing JSON files and output PDF")
     parser.add_argument("--png", action="store_true", help="Also export a high-DPI PNG preview")
     args = parser.parse_args()
 

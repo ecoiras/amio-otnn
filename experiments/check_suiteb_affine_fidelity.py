@@ -5,14 +5,14 @@ Suite B surrogate fidelity, including the affine diagnostic (Table 3)
 Table 3's affine diagnostic (Pearson r_P and affine-corrected R^2 = max(r_P, 0)^2 under
 static 4-bit PTQ) was computed on separately trained surrogates (Control D in
 test4_controls.py), not on the surrogates optimized in Suite B. The Suite B models
-were not saved, so this script rebuilds them exactly as jgo_phase1_experiments.py
+were not saved, so this script rebuilds them exactly as phase1_experiments.py
 does (train_surrogate: same data, seed and training; QuantizedMLP: same 4-bit
 calibration) and reports, on one common set of 4,000 validation points:
 
     Float32 and 4-bit:  R^2, Pearson r_P, Spearman rho_S, affine-corrected R^2
 
 Rebuild check: train_surrogate() returns the Float32 R^2 on its own 2,000 held-out
-points, which Suite B logged in results/results_jgo.json. The script compares the two;
+points, which Suite B logged in results/results_phase1.json. The script compares the two;
 an exact match (to 1e-6) shows the rebuilt surrogates are the ones Suite B optimized. GPU
 non-determinism or a different PyTorch version can break the match, so the PyTorch and
 CUDA versions are recorded in the output.
@@ -33,9 +33,9 @@ import torch
 from scipy.stats import pearsonr, spearmanr
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import jgo_phase1_experiments as exp  # noqa: E402
+import phase1_experiments as exp  # noqa: E402
 
-SPECS = [  # exactly as run_suite_b() in jgo_phase1_experiments.py
+SPECS = [  # exactly as run_suite_b() in phase1_experiments.py
     ("Hartmann-6D", 6, exp.make_hartmann_6d_fn, 2500),
     ("HeatSources-8D", 8, exp.make_heat_8d_fn, 6000),
     ("RobotArm-10D", 10, exp.make_robot_arm_10d_fn, 8000),
@@ -54,7 +54,7 @@ def main() -> None:
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     ap = argparse.ArgumentParser(description="Suite B surrogate fidelity incl. affine diagnostic")
     ap.add_argument("--outdir", default=os.path.join(root, "results"))
-    ap.add_argument("--suiteb-log", default=os.path.join(root, "results", "results_jgo.json"),
+    ap.add_argument("--suiteb-log", default=os.path.join(root, "results", "results_phase1.json"),
                     help="Suite B log, used to check the rebuilt surrogates against the logged R^2")
     args = ap.parse_args()
 

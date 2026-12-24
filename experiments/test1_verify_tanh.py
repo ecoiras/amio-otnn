@@ -722,7 +722,7 @@ def main():
     parser = argparse.ArgumentParser(description="Test 1 Add-On: Clean Tanh Verification")
     parser.add_argument("--seeds", type=int, default=10, help="Number of seeds (default: 10)")
     parser.add_argument("--quick", action="store_true", help="Fast 3-seed preview")
-    parser.add_argument("--outdir", type=str, default="jgo_results", help="Results directory")
+    parser.add_argument("--outdir", type=str, default="results", help="Results directory")
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")

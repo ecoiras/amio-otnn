@@ -57,7 +57,7 @@ Statistics are Demšar (2006) task-level tests: Friedman ranks on per-task means
     ├── LICENSE
     ├── requirements.txt
     ├── experiments/
-    │   ├── jgo_phase1_experiments.py        # Suites A & B (20 seeds) + Suite A/B tables, Figure 1
+    │   ├── phase1_experiments.py            # Suites A & B (20 seeds) + Suite A/B tables, Figure 1
     │   ├── check_p0_split_and_spearman.py   # Splitting for p=0 and p=2; Suite B surrogate fidelity
     │   ├── check_inertia_ablation.py        # Threshold-inertia and centroid-momentum ablation
     │   ├── test1_smoothing_activations.py   # Test 1: ReLU/GELU/Tanh, Smoothed-Adam, ZO-ES
@@ -75,7 +75,7 @@ Statistics are Demšar (2006) task-level tests: Friedman ranks on per-task means
     │   ├── make_tables_controls_fidelity.py # Fidelity table and control tables from the JSON logs
     │   └── make_test5_table_fig.py          # Test 5 table and Figure 5 from the JSON log
     ├── results/
-    │   ├── results_jgo.json                 # Suites A & B raw data (20 seeds)
+    │   ├── results_phase1.json              # Suites A & B raw data (20 seeds)
     │   ├── p0_split_and_spearman.json       # p=0/p=2 splitting + Suite B fidelity
     │   ├── check_inertia_ablation.json      # Inertia / momentum ablation
     │   ├── test1_smoothing_activations.json # Test 1 raw data
@@ -87,12 +87,12 @@ Statistics are Demšar (2006) task-level tests: Friedman ranks on per-task means
     │   ├── test5_sparse_censored.json       # Test 5 raw data (3 training sets x 10 seeds per cell)
     │   ├── tables_test5.tex                 # Auto-generated Test 5 table rows and statistics
     │   ├── best_training_point.json         # Best-training-design reference values
-    │   ├── tables_jgo.tex                   # Auto-exported Suite A & B tables
+    │   ├── tables_phase1.tex                # Auto-exported Suite A & B tables
     │   ├── tables_controls_fidelity.tex     # Auto-generated fidelity and control-table rows
     │   └── fig1-5 *.pdf                     # Figures 1-5
     └── paper/
-        ├── amio_jgo_sn_jnl.tex              # Manuscript (Springer Nature sn-jnl template)
-        ├── amio_jgo_sn_jnl.pdf              # Compiled manuscript
+        ├── amio_sn_jnl.tex                  # Manuscript (Springer Nature sn-jnl template)
+        ├── amio_sn_jnl.pdf                  # Compiled manuscript
         ├── references.bib                   # Bibliography
         ├── sn-jnl.cls, sn-mathphys-num.bst  # Springer Nature class and bibliography style
         └── fig*.pdf                         # Copies of Figures 1-5 for compilation
@@ -115,11 +115,11 @@ On Windows, `run_all_experiments.bat` runs every step below in order inside the 
 virtual environment, writes each step's output to `results\logs\`, stops at the first failure, and
 can resume from a given step (`run_all_experiments.bat 7`).
 
-Most scripts take `--seeds`, `--outdir`, and a `--quick` 3-seed smoke test. Unless `--outdir` is given they write to `jgo_results/` (Test 4 defaults to `../results`); the paper's logs live in `results/`. Run from the repository root:
+Most scripts take `--seeds`, `--outdir`, and a `--quick` 3-seed smoke test. By default they write to `results/` (Test 4 defaults to `../results`), where the paper's logs live. Run from the repository root:
 
     # Suites A & B (Tables 2, 4, 5; Figure 1)
-    python experiments/jgo_phase1_experiments.py --seeds 20 --outdir results
-    python experiments/check_p0_split_and_spearman.py          # writes jgo_results/; move into results/
+    python experiments/phase1_experiments.py --seeds 20 --outdir results
+    python experiments/check_p0_split_and_spearman.py
 
     # Test 1: local smoothing and activations (Table 6)
     python experiments/test1_smoothing_activations.py --seeds 10 --outdir results
@@ -168,10 +168,10 @@ From the saved logs in `results/`, without rerunning any benchmark:
 Compile with pdfLaTeX + BibTeX:
 
     cd paper
-    pdflatex amio_jgo_sn_jnl
-    bibtex   amio_jgo_sn_jnl
-    pdflatex amio_jgo_sn_jnl
-    pdflatex amio_jgo_sn_jnl
+    pdflatex amio_sn_jnl
+    bibtex   amio_sn_jnl
+    pdflatex amio_sn_jnl
+    pdflatex amio_sn_jnl
 
 ---
 

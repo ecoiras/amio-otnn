@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Fast Add-On Check (20 seeds, same seed schedule as jgo_phase1_experiments.py):
+Fast Add-On Check (20 seeds, same seed schedule as phase1_experiments.py):
   1. Tests eigenvector valley splitting for p=0 and p=2 on Suite A (modularity check)
   2. Computes Spearman rank correlation rho alongside R^2 for the 4-bit PTQ surrogates
      in Suite B (explaining why optimizers succeed even when scale shift makes R^2 < 0).
@@ -17,13 +17,13 @@ import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import run_env  # noqa: E402
 
-import jgo_phase1_experiments as exp
+import phase1_experiments as exp
 
 
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     seeds = [101 + 17 * i for i in range(20)]
-    outdir = "jgo_results"
+    outdir = "results"
     os.makedirs(outdir, exist_ok=True)
     t0 = time.perf_counter()
 

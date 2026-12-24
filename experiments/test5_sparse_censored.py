@@ -24,7 +24,7 @@ Censoring is strong on these benchmarks: removing the top 2% already lowers the
 best training design a lot, and at 25% only a small fraction of the true maximum
 remains (e.g. Hartmann-6D: 0.31 of 3.32), so the default grid stops at 10%.
 
-Solvers and their settings are imported from jgo_phase1_experiments.py, so they
+Solvers and their settings are imported from phase1_experiments.py, so they
 are identical to Suite B (Float32 only).
 
 Usage:
@@ -57,7 +57,7 @@ import run_env  # noqa: E402
 import torch.nn as nn
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import jgo_phase1_experiments as p1  # noqa: E402
+import phase1_experiments as p1  # noqa: E402
 
 TASKS = {
     # name: (d, factory, true maximum or None)
@@ -84,7 +84,7 @@ def build_training_set(f_true, d: int, n_train: int, censor: float, rep: int, de
 
 
 def train_mlp(X_tr: torch.Tensor, y_tr: torch.Tensor, d: int, epochs: int = 450) -> nn.Module:
-    """Same training recipe as jgo_phase1_experiments.train_surrogate."""
+    """Same training recipe as phase1_experiments.train_surrogate."""
     torch.manual_seed(7)
     model = p1.SurrogateMLP(d, width=128).to(X_tr.device)
     opt = torch.optim.Adam(model.parameters(), lr=3e-3)

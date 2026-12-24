@@ -18,7 +18,7 @@ import torch
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import jgo_phase1_experiments as p1  # noqa: E402
+import phase1_experiments as p1  # noqa: E402
 import test2_depth_and_highdim as t2  # noqa: E402
 
 

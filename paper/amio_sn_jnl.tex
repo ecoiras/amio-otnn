@@ -2,10 +2,10 @@
 %% Target: Optimization and Engineering
 %%
 %% Compile with pdfLaTeX + BibTeX (recommended for Springer Editorial Manager):
-%%   pdflatex amio_jgo_sn_jnl
-%%   bibtex   amio_jgo_sn_jnl
-%%   pdflatex amio_jgo_sn_jnl
-%%   pdflatex amio_jgo_sn_jnl
+%%   pdflatex amio_sn_jnl
+%%   bibtex   amio_sn_jnl
+%%   pdflatex amio_sn_jnl
+%%   pdflatex amio_sn_jnl
 %%
 %% Note: Delete stale .aux/.bbl files after major edits. Place Springer's official
 %% sn-jnl.cls and sn-mathphys-num.bst in the same folder (paper/).
@@ -37,20 +37,16 @@
 \raggedbottom
 
 %% Helper to locate vector PDFs cleanly in flat Springer uploads (paper/) or repo folders
-\newcommand{\includejgofig}[2]{%
+\newcommand{\includeamiofig}[2]{%
   \IfFileExists{#1}{%
     \includegraphics[width=\textwidth]{#1}%
   }{%
-    \IfFileExists{jgo_results/#1}{%
-      \includegraphics[width=\textwidth]{jgo_results/#1}%
+    \IfFileExists{../results/#1}{%
+      \includegraphics[width=\textwidth]{../results/#1}%
     }{%
-      \IfFileExists{../results/#1}{%
-        \includegraphics[width=\textwidth]{../results/#1}%
-      }{%
-        \fbox{\parbox{0.94\textwidth}{\centering\vspace{1.2em}%
-          \textbf{[Figure file \texttt{#1} not found]}\\[0.4em]%
-          \small #2\vspace{1.2em}}}%
-      }%
+      \fbox{\parbox{0.94\textwidth}{\centering\vspace{1.2em}%
+        \textbf{[Figure file \texttt{#1} not found]}\\[0.4em]%
+        \small #2\vspace{1.2em}}}%
     }%
   }%
 }
@@ -294,7 +290,7 @@ Eigenvector valley splitting is a modular geometry operator applicable to any $p
 
 \begin{figure}[t]
 \centering
-\includejgofig{fig1_valley_split_2d.pdf}{Left: Eigenvector valley splitting on 2D Twin Peaks. Right: Anisotropic covariance ellipsoid alignment on 2D Shifted Rosenbrock.}
+\includeamiofig{fig1_valley_split_2d.pdf}{Left: Eigenvector valley splitting on 2D Twin Peaks. Right: Anisotropic covariance ellipsoid alignment on 2D Shifted Rosenbrock.}
 \caption{Geometric mechanics of AMIO ($p=1$): (a) on symmetric twin peaks, the initial centroid $\mu_0$ falls in the valley below the initial integral level ($f(\mu_0) < h_0^{\mathrm{int}} \equiv h_1^{\mathrm{int}}$), triggering bisection orthogonal to the dominant eigenvector $v_1$ (Lemma~\ref{lem:split}) so two branches contract onto both optima; (b) on curved Shifted Rosenbrock, excess-mass covariance ellipsoids align with the local inverse Hessian, the geometry that Proposition~\ref{prop:spectrum} and Corollary~\ref{cor:gauss_fp} characterize at quadratic fixed points.}
 \label{fig:valley_2d}
 \end{figure}
@@ -486,7 +482,7 @@ Table~\ref{tab:suite_a} and Figure~\ref{fig:p_spectrum} confirm three prediction
 
 \begin{figure}[t]
 \centering
-\includejgofig{fig2_p_spectrum.pdf}{Left: Global success rate across the (f-h)+p exponent spectrum. Right: Eigenvector valley-splitting ablation on macro-multimodal vs. micro-rugged benchmarks.}
+\includeamiofig{fig2_p_spectrum.pdf}{Left: Global success rate across the (f-h)+p exponent spectrum. Right: Eigenvector valley-splitting ablation on macro-multimodal vs. micro-rugged benchmarks.}
 \caption{Empirical validation of the $(f-h)_+^p$ spectrum over 20 seeds: (a) steep peak weighting ($p \ge 1$, CBO) resolves asymmetric deceptive basins whereas broad averaging ($p=0$, CE) performs best on micro-rugged Rastrigin; (b) eigenvector splitting resolves macro-multimodal symmetry (\emph{TwinPeaks}, \emph{Heat24}) while fragmenting periodic micro-ripples (\emph{Rastrigin}).}
 \label{fig:p_spectrum}
 \end{figure}
@@ -569,7 +565,7 @@ The last row of Tables~\ref{tab:surr_f32}--\ref{tab:surr_q4} gives a reference t
 
 \begin{figure}[t]
 \centering
-\includejgofig{fig3_ood_frontier.pdf}{Left: Goodhart over-optimization scatter on RobotArm-10D (Float32). Right: GPU runtime vs. Dem\v{s}ar task-level Friedman rank across all 8 Suite B tasks.}
+\includeamiofig{fig3_ood_frontier.pdf}{Left: Goodhart over-optimization scatter on RobotArm-10D (Float32). Right: GPU runtime vs. Dem\v{s}ar task-level Friedman rank across all 8 Suite B tasks.}
 \caption{Suite B diagnostics over 20 seeds: (a) on \emph{RobotArm-10D} Float32, higher surrogate scores $\hat{f}(x^*)$ found by \textsc{Adam} and \textsc{CMA-ES} correspond to boundary-pinned OOD failures, whereas \textsc{AMIO-Robust}, \textsc{AMIO ($p=1$)}, and \textsc{CE} stay concentrated near $f_{\mathrm{true}} \approx 0.96$--$0.98$ (and most \textsc{CBO} seeds do likewise, with a few lower-scoring outliers near $0.55$--$0.85$); the dotted line marks the best design already in the training set ($0.981$); (b) mean wall-clock runtime vs.\ Dem\v{s}ar task-level Friedman rank across all 8 Suite B tasks.}
 \label{fig:ood_frontier}
 \end{figure}
@@ -732,7 +728,7 @@ Tables~\ref{tab:test3_milp} and \ref{tab:test3_offline} and Figure~\ref{fig:scal
 
 \begin{figure}[t]
 \centering
-\includejgofig{fig4_scaling_and_milp.pdf}{Left: High-dimensional Float32 scaling on 20D RobotArm and 32D AntennaArray. Right: Certified Exact Big-M MILP vs. GPU solvers on RobotArm-10D (2x32 ReLU).}
+\includeamiofig{fig4_scaling_and_milp.pdf}{Left: High-dimensional Float32 scaling on 20D RobotArm and 32D AntennaArray. Right: Certified Exact Big-M MILP vs. GPU solvers on RobotArm-10D (2x32 ReLU).}
 \caption{Scaling and exact-OTNN tests (10 seeds): (a) in 20D--32D Float32 surrogates, mirror reflection and $O(d)$ diagonal moments (\textsc{AMIO-Diag}) achieve the highest accuracy on both benchmarks in $53$--$56$\,ms while \textsc{CMA-ES}, \textsc{Adam}, and \textsc{Smoothed-Adam} hit $10$--$19$ box walls; (b) on a $2\times 32$ ReLU surrogate of \emph{RobotArm-10D}, HiGHS certifies the exact unconstrained global maximum of $\hat{f}$ at an 8-wall corner ($19.4$\,s, $f_{\mathrm{true}} = 0.167$), whereas all four integral-moment solvers remain interior near $f_{\mathrm{true}} \approx 0.93$--$0.96$ in $29$--$535$\,ms.}
 \label{fig:scaling_milp}
 \end{figure}
@@ -866,7 +862,7 @@ CMA-ES (6-st) & 5.78 & 5.81 & 5.33 & 6.33 & 15/27 & +0.087 & 7075 \\
 
 \begin{figure}[t]
 \centering
-\includejgofig{fig5_sparse_censored.pdf}{Test 5: gain over the best training design vs. training-set size, per task (rows) and censoring level (columns).}
+\includeamiofig{fig5_sparse_censored.pdf}{Test 5: gain over the best training design vs. training-set size, per task (rows) and censoring level (columns).}
 \caption{Test 5: mean gain over the best training design (dotted line at $0$) as a function of training-set size, for each task (rows) and censoring level (columns); each point averages 3 training sets $\times$ 10 seeds. Shaded regions mark cells whose surrogates have validation $R^2 < 0.5$.}
 \label{fig:test5}
 \end{figure}
@@ -922,6 +918,7 @@ Empirically, our results show that optimizer geometry is a first-order design le
     \item \textbf{Data availability:} All raw experimental datasets (JSON logs for Suites A and B and Tests 1--5, including Controls A--D) and figure-generation assets are publicly available at \url{https://github.com/ecoiras/amio-otnn} and permanently archived on Zenodo at \url{https://doi.org/10.5281/zenodo.24930640}.
     \item \textbf{Code availability:} Complete Python/PyTorch source code reproducing all benchmarks, statistical tests, and vector figures is publicly available under the MIT License in the same repository and Zenodo archive.
     \item \textbf{Author contribution:} Enrique Coiras conceived the study, developed the theoretical framework, implemented and ran all experiments, analyzed the results, and wrote the manuscript.
+    \item \textbf{Use of artificial intelligence tools:} During the preparation and revision of this manuscript, the author used large language model coding and writing assistants (including Google Antigravity with Gemini models) for software engineering assistance, reproducibility auditing across experiment logs and tables, verification of mathematical derivations and references, \LaTeX{} formatting, and language editing. No generative AI tools were used to synthesize experimental data, fabricate citations, or generate figures; all numerical results and vector figures were produced directly by the released Python/PyTorch scripts. The author independently reviewed, validated, and edited all code, proofs, numerical results, and manuscript text, and takes full responsibility for the accuracy and integrity of the work.
 \end{itemize}
 
 \bibliography{references}

@@ -1216,7 +1216,7 @@ def run_control_b(device: torch.device, seeds: List[int], b_cmaes: str = "both",
     """b_cmaes: "fixed" (6 fixed starts, early stopping), "ipop" (IPOP-CMA-ES, full budget), or "both".
     b_impl: which AMIO/CE implementation runs at the matched budget:
       "controls" - this script's copies (out-of-bounds draws mirror-reflected),
-      "suite-a"  - the exact Table 2 code from jgo_phase1_experiments.py (out-of-bounds
+      "suite-a"  - the exact Table 2 code from phase1_experiments.py (out-of-bounds
                    draws rejected; 6 branches for the split variant, as in Table 2),
       "both"     - both, side by side.
     """
@@ -1274,7 +1274,7 @@ def run_control_b(device: torch.device, seeds: List[int], b_cmaes: str = "both",
                        "CE (61k) [Table 2 code, reject]"]
         import sys as _sys
         _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        import jgo_phase1_experiments as p1  # Table 2 implementations (rejection sampling)
+        import phase1_experiments as p1  # Table 2 implementations (rejection sampling)
     b1_methods.append("CBO (61k)")
     if b_cmaes in ("fixed", "both"):
         b1_methods.append("CMA-ES (60k)")
@@ -1666,7 +1666,7 @@ def run_control_e_demsar(search_dirs: List[str]) -> Dict:
     out: Dict = {}
 
     # 1. Suite B (8 tasks: 4 Float32 + 4 4-bit)
-    rj = load_json("results_jgo.json")
+    rj = load_json("results_phase1.json")
     if rj and "suite_b" in rj:
         sb = rj["suite_b"]["tasks"]
         methods = ["AMIO (p=1)", "AMIO-Robust", "CE (top-10%)", "CBO (aniso)", "CMA-ES (6-st)", "Adam (64-st)", "Sobol"]
@@ -1730,7 +1730,7 @@ def main() -> None:
                         help="Control B1 CMA-ES variant: 6 fixed starts (original), IPOP restarts using the full 60k budget, or both")
     parser.add_argument("--b-impl", choices=["controls", "suite-a", "both"], default="both",
                         help="Control B1 AMIO/CE code: this script's reflecting copies, the exact Table 2 code "
-                             "(rejection sampling, from jgo_phase1_experiments.py), or both")
+                             "(rejection sampling, from phase1_experiments.py), or both")
     parser.add_argument("--outdir", type=str, default=r"..\results", help="Output directory")
     parser.add_argument("--results-dir", type=str, default=None, help="Directory holding saved JSONs for Control E")
     args = parser.parse_args()
@@ -1757,7 +1757,6 @@ def main() -> None:
             d_p for d_p in [
                 args.results_dir,
                 args.outdir,
-                "jgo_results",
                 "results",
                 os.path.join("amio-otnn", "results"),
                 os.path.join("..", "results"),

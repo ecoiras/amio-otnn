@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Regenerate Figure 2 and Figure 3 from results_jgo.json with clean,
+Regenerate Figure 2 and Figure 3 from results_phase1.json with clean,
 non-overlapping external legends, right-aligned reference text, a concise
 y-axis label, and inward-aligned annotations.
 """
@@ -252,19 +252,19 @@ def generate_fig3_ood_frontier(results: Dict, out_path: str, task_ranks: Dict = 
 
 
 def resolve_json_path(outdir: str, explicit_json: str = None) -> str:
-    """Locate results_jgo.json in --json, <outdir>/results_jgo.json, or current directory."""
+    """Locate results_phase1.json in --json, <outdir>/results_phase1.json, or current directory."""
     candidates = []
     if explicit_json:
         candidates.append(explicit_json)
     candidates.extend([
-        os.path.join(outdir, "results_jgo.json"),
-        "results_jgo.json",
+        os.path.join(outdir, "results_phase1.json"),
+        "results_phase1.json",
     ])
     for path in candidates:
         if os.path.exists(path):
             return path
     raise FileNotFoundError(
-        f"Could not locate results_jgo.json. Checked: {', '.join(candidates)}"
+        f"Could not locate results_phase1.json. Checked: {', '.join(candidates)}"
     )
 
 
@@ -273,7 +273,7 @@ def main() -> None:
     res_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "results")
     parser = argparse.ArgumentParser(description="Regenerate Figures 2 and 3")
     parser.add_argument("--outdir", type=str, default=res_dir, help="Output directory for PDFs")
-    parser.add_argument("--json", type=str, default=os.path.join(res_dir, "results_jgo.json"))
+    parser.add_argument("--json", type=str, default=os.path.join(res_dir, "results_phase1.json"))
     args = parser.parse_args()
     with open(args.json, "r", encoding="utf-8") as fh:
         res = json.load(fh)

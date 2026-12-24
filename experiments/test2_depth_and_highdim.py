@@ -1020,7 +1020,7 @@ def main():
     parser.add_argument("--quick", action="store_true", help="Fast 3-seed preview")
     parser.add_argument("--part", choices=["all", "A", "B"], default="all", help="Run Part A, Part B, or all")
     parser.add_argument("--no-cmaes", action="store_true", help="Skip CPU CMA-ES for ultra-fast GPU-only run")
-    parser.add_argument("--outdir", type=str, default="jgo_results", help="Output folder")
+    parser.add_argument("--outdir", type=str, default="results", help="Output folder")
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
